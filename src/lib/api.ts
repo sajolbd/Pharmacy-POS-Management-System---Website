@@ -1,11 +1,19 @@
 import { ApiResponse } from '@/types';
 
-const DEFAULT_API_URL =
-  process.env.NODE_ENV === 'production'
-    ? 'https://pharmacookies-backend.vercel.app/api/v1'
-    : 'http://localhost:5000/api/v1';
+function resolveApiBase(): string {
+  // On deployed Vercel site, route via same-origin Next.js rewrite (/api/v1 -> backend)
+  // to avoid cross-origin CORS issues and ISP-specific edge IP routing mismatches.
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+    return '/api/v1';
+  }
+  const fallback =
+    process.env.NODE_ENV === 'production'
+      ? '/api/v1'
+      : 'http://localhost:5000/api/v1';
+  return (process.env.NEXT_PUBLIC_API_URL || fallback).replace(/\/+$/, '');
+}
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
+const API_BASE = resolveApiBase();
 
 const ACCESS_KEY = 'pc_access_token';
 const REFRESH_KEY = 'pc_refresh_token';
@@ -119,12 +127,21 @@ export async function apiRequest<T>(
     headers['X-Branch-Id'] = effectiveBranch;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    credentials: 'include',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      credentials: 'include',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      'Cannot reach the backend API server. Please check your internet connection or backend Vercel deployment.',
+      'NETWORK_ERROR'
+    );
+  }
 
   if (res.status === 401 && retry && !skipAuth) {
     const newAccess = await attemptTokenRefresh();

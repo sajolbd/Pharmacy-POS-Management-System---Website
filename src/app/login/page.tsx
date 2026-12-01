@@ -40,7 +40,12 @@ export default function LoginPage() {
         router.push('/dashboard');
       }
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Unable to sign in';
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error && err.message
+            ? err.message
+            : 'Unable to sign in';
       setError(msg);
     } finally {
       setSubmitting(false);
