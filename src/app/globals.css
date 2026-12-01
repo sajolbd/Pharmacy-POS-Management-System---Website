@@ -1,0 +1,291 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   ToolCookies Design System Tokens (Authentic Light + Deep Forest Dark Mode)
+   Reference: https://toolcookies.com/
+   ========================================================================== */
+:root {
+  --bg: #FAFBF8;
+  --bg-2: #F0F5F1;
+  --surface: #FFFFFF;
+  --line: #E4E9E3;
+  --line-2: #D0D8CF;
+  --ink: #101512;
+  --ink-2: #3C4640;
+  --ink-3: #64706A;
+  --brand: #0E8F5B;
+  --brand-2: #0B7A4D;
+  --brand-hi: #3DDC97;
+  --brand-press: #0A6A43;
+  --on-brand: #FFFFFF;
+  --tint: #E5F4EB;
+  --yellow: #FFC21A;
+  --yellow-soft: #FFF3CC;
+  --orange: #FF8A1F;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
+  --dark: #0F1A14;
+  --dark-2: #16241C;
+  --dark-3: #1F3127;
+  --dark-line: #2B4134;
+  --dark-ink: #EFF6F1;
+  --dark-ink-2: #A5B8AC;
+  --pay-bkash: #E2136E;
+  --pay-nagad: #EC1C24;
+  --pay-ssl: #0B4EA2;
+  --btn-grad: linear-gradient(180deg, #16A86E 0%, #0E8F5B 60%, #0C8051 100%);
+  --btn-gold-grad: linear-gradient(180deg, #FFD54F 0%, #FFC21A 55%, #FFB300 100%);
+  --shadow: 0 1px 2px rgba(21, 19, 15, 0.05), 0 14px 34px -18px rgba(21, 19, 15, 0.16);
+  --f-display: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --f-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-serif: "Instrument Serif", Georgia, serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #090E0B;
+  --bg-2: #0E1611;
+  --surface: #121B16;
+  --line: #1E2B23;
+  --line-2: #2A3B30;
+  --ink: #EDF5F0;
+  --ink-2: #C1CFC6;
+  --ink-3: #8C9E93;
+  --brand: #2BC983;
+  --brand-2: #4ADE95;
+  --brand-hi: #4ADE95;
+  --brand-press: #168A57;
+  --on-brand: #04140C;
+  --tint: #10281C;
+  --yellow: #FFC21A;
+  --yellow-soft: #33280B;
+  --orange: #FF9F43;
+  --danger: #F87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --dark: #0D1711;
+  --dark-2: #142219;
+  --dark-3: #1B2E23;
+  --dark-line: #273D30;
+  --dark-ink: #EFF6F1;
+  --dark-ink-2: #9AB0A3;
+  --pay-bkash: #FF5AA5;
+  --pay-nagad: #FF6B5E;
+  --pay-ssl: #60A5FA;
+  --btn-grad: linear-gradient(180deg, #3BD992 0%, #2BC983 60%, #22B474 100%);
+  --btn-gold-grad: linear-gradient(180deg, #FFD54F 0%, #FFC21A 55%, #FFB300 100%);
+  --shadow: 0 0 0 1px #1E2B23, 0 16px 32px -20px rgba(0, 0, 0, 0.65);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--f-body);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--f-display);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  .tc-serif-accent {
+    font-family: var(--f-serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--brand);
+    letter-spacing: 0;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .tc-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .tc-card-hover {
+    transition-property: transform, border-color, box-shadow;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .tc-card-hover:hover {
+    border-color: var(--line-2);
+    transform: translateY(-2px);
+  }
+
+  /* Signature ToolCookies Tactile Primary Button */
+  .tc-btn-brand {
+    background: var(--btn-grad);
+    color: var(--on-brand);
+    font-weight: 700;
+    border-radius: 9999px;
+    box-shadow:
+      0 3px 0 var(--brand-press),
+      0 12px 22px -12px color-mix(in srgb, var(--brand) 75%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    transition-property: transform, box-shadow, opacity;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .tc-btn-brand:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    box-shadow:
+      0 4px 0 var(--brand-press),
+      0 16px 28px -12px color-mix(in srgb, var(--brand) 85%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+  .tc-btn-brand:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--brand-press);
+  }
+  .tc-btn-brand:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Signature ToolCookies Enterprise Gold Button */
+  .tc-btn-gold {
+    background: var(--btn-gold-grad);
+    color: #16130E;
+    font-weight: 800;
+    border-radius: 9999px;
+    box-shadow: 0 3px 0 #A67800, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition-property: transform, box-shadow;
+    transition-duration: 150ms;
+  }
+  .tc-btn-gold:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    box-shadow: 0 4px 0 #A67800;
+  }
+  .tc-btn-gold:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #A67800;
+  }
+
+  /* ToolCookies Ghost / Outline Button */
+  .tc-btn-ghost {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid var(--line-2);
+    font-weight: 600;
+    border-radius: 9999px;
+    transition-property: background-color, border-color, color, transform;
+    transition-duration: 150ms;
+  }
+  .tc-btn-ghost:hover:not(:disabled) {
+    background: var(--tint);
+    border-color: var(--brand);
+    color: var(--brand-2);
+  }
+
+  /* ToolCookies Input */
+  .tc-input {
+    width: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    border: 1.5px solid var(--line-2);
+    border-radius: 12px;
+    padding: 0.58rem 0.85rem;
+    font-size: 0.875rem;
+    transition-property: border-color, box-shadow;
+    transition-duration: 150ms;
+  }
+  .tc-input:focus {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+  }
+  .tc-input::placeholder {
+    color: var(--ink-3);
+  }
+
+  /* ToolCookies Pill Badge */
+  .tc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.015em;
+    background: var(--tint);
+    color: var(--brand);
+    border: 1px solid color-mix(in srgb, var(--brand) 38%, transparent);
+  }
+
+  /* ToolCookies Featured Dark Plan Card */
+  .tc-plan-dark {
+    background: var(--dark);
+    color: var(--dark-ink);
+    border: 1px solid var(--dark-line);
+    border-radius: 22px;
+  }
+}
+
+/* Custom slim scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+
+/* Thermal Receipt (80mm / 58mm) & A4 Print Isolation */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .print-thermal-80 {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    padding: 3mm !important;
+    font-size: 11px !important;
+  }
+  .print-thermal-58 {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 2mm !important;
+    font-size: 10px !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
