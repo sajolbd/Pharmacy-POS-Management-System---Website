@@ -2,6 +2,9 @@
 
 Modern Next.js 15 (App Router, TypeScript, Tailwind CSS) frontend for the multi-tenant **Pharmacy POS & Management SaaS Platform**.
 
+- **Live Website:** https://pharmacookies.vercel.app/
+- **Production API:** https://pharmacookies-backend.vercel.app/api/v1
+
 ## Features
 
 - **SaaS Super Admin Console**: MRR/ARR analytics, pharmacy approvals, subscription plans, payments, announcements, platform settings & audit logs.

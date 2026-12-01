@@ -1,6 +1,11 @@
 import { ApiResponse } from '@/types';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const DEFAULT_API_URL =
+  process.env.NODE_ENV === 'production'
+    ? 'https://pharmacookies-backend.vercel.app/api/v1'
+    : 'http://localhost:5000/api/v1';
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
 
 const ACCESS_KEY = 'pc_access_token';
 const REFRESH_KEY = 'pc_refresh_token';
