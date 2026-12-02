@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Database, HardDrive, Save, Shield, Server } from 'lucide-react';
+import { Database, HardDrive, KeyRound, Mail, Save, Shield, Server } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { formatDateTime } from '@/lib/format';
@@ -53,6 +53,8 @@ interface PlatformSettingsPayload {
     uptimeSeconds: number;
     memoryRssMb: number;
     memoryHeapUsedMb: number;
+    smtpConfigured?: boolean;
+    cronSecretConfigured?: boolean;
     collections: { tenants: number; users: number; medicines: number; sales: number };
   };
 }
@@ -61,6 +63,9 @@ export default function AdminSettingsPage() {
   const { toast } = useAuth();
   const [payload, setPayload] = useState<PlatformSettingsPayload | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
+  const [updatingPwd, setUpdatingPwd] = useState(false);
 
   useEffect(() => {
     api.get<PlatformSettingsPayload>('/admin/settings').then((r) => setPayload(r.data)).catch(() => {});
@@ -88,6 +93,35 @@ export default function AdminSettingsPage() {
       setPayload(fresh.data);
     } catch {
       toast('Backup failed', 'error');
+    }
+  }
+
+  async function sendTestEmail() {
+    setTestingEmail(true);
+    try {
+      const res = await api.post('/admin/settings/test-email', {});
+      toast(res.message || 'Test email dispatched');
+    } catch (err) {
+      toast(err instanceof ApiClientError ? err.message : 'Test email failed', 'error');
+    } finally {
+      setTestingEmail(false);
+    }
+  }
+
+  async function changeAdminPassword() {
+    if (!pwdForm.currentPassword || pwdForm.newPassword.length < 6) {
+      toast('Enter current password and a new password (min 6 chars).', 'error');
+      return;
+    }
+    setUpdatingPwd(true);
+    try {
+      await api.post('/auth/change-password', pwdForm);
+      toast('Super Admin password updated successfully!');
+      setPwdForm({ currentPassword: '', newPassword: '' });
+    } catch (err) {
+      toast(err instanceof ApiClientError ? err.message : 'Password change failed', 'error');
+    } finally {
+      setUpdatingPwd(false);
     }
   }
 
@@ -130,9 +164,17 @@ export default function AdminSettingsPage() {
               </p>
             </div>
           </div>
-          <Button type="button" variant="ghost" onClick={triggerBackup}>
-            <HardDrive className="w-4 h-4" /> Trigger Snapshot Backup
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={m.smtpConfigured ? 'success' : 'warning'}>
+              {m.smtpConfigured ? 'SMTP Live' : 'SMTP Not Set'}
+            </Badge>
+            <Button type="button" variant="ghost" onClick={sendTestEmail} disabled={testingEmail}>
+              <Mail className="w-4 h-4" /> {testingEmail ? 'Sending...' : 'Send Test Email'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={triggerBackup}>
+              <HardDrive className="w-4 h-4" /> Trigger Snapshot Backup
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -439,6 +481,39 @@ export default function AdminSettingsPage() {
           </div>
         </Card>
       </div>
+
+      {/* Super Admin Security: Change Password */}
+      <Card className="p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <KeyRound className="w-4 h-4 text-brand" />
+          <h3 className="font-display font-bold text-base">Super Admin Password</h3>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-bold text-ink-2 mb-1">Current Password</label>
+            <input
+              type="password"
+              value={pwdForm.currentPassword}
+              onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+              placeholder="Current password"
+              className="tc-input"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-ink-2 mb-1">New Password (min 6 chars)</label>
+            <input
+              type="password"
+              value={pwdForm.newPassword}
+              onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+              placeholder="Strong new password"
+              className="tc-input"
+            />
+          </div>
+          <Button type="button" onClick={changeAdminPassword} disabled={updatingPwd}>
+            <KeyRound className="w-4 h-4" /> {updatingPwd ? 'Updating...' : 'Update Password'}
+          </Button>
+        </div>
+      </Card>
     </form>
   );
 }

@@ -3,25 +3,48 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Lock,
+  Mail,
+  Pill,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { BrandLogo, Button, Card } from '@/components/ui/Primitives';
 import { ApiClientError } from '@/lib/api';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Super Admin', role: 'SaaS Platform', email: 'superadmin@pharmacookies.com', pass: 'Admin@123' },
-  { label: 'Pharmacy Owner', role: 'GreenLife (Pro)', email: 'owner@greenlife.com', pass: 'Password@123' },
-  { label: 'Branch Manager', role: 'GreenLife Uttara', email: 'manager@greenlife.com', pass: 'Password@123' },
-  { label: 'Pharmacist', role: 'Rx & POS', email: 'pharmacist@greenlife.com', pass: 'Password@123' },
-  { label: 'Cashier', role: 'POS Counter', email: 'cashier@greenlife.com', pass: 'Password@123' },
-  { label: '2nd Tenant Owner', role: 'Lazz Care (Isolated)', email: 'owner@lazzcare.com', pass: 'Password@123' },
+const PLATFORM_HIGHLIGHTS = [
+  {
+    icon: <ShieldCheck className="w-4 h-4 text-brand" />,
+    title: 'Strict Multi-Tenant Data Isolation',
+    desc: 'Every pharmacy branch, ledger, and stock batch is locked to your isolated workspace.',
+  },
+  {
+    icon: <Pill className="w-4 h-4 text-brand" />,
+    title: '22-Company BD Medicine Catalog',
+    desc: 'Square, Beximco, Incepta, Healthcare, Navana & more — preloaded with FEFO expiry alerts.',
+  },
+  {
+    icon: <Building2 className="w-4 h-4 text-brand" />,
+    title: 'Role-Based Branch Access Control',
+    desc: 'Separate permissions for Owners, Branch Managers, Pharmacists & POS Cashiers.',
+  },
+  {
+    icon: <Sparkles className="w-4 h-4 text-brand" />,
+    title: 'Verified SaaS Billing & Alerts',
+    desc: 'Transparent bKash/Nagad billing with 7-day automatic renewal reminders.',
+  },
 ];
 
 export default function LoginPage() {
   const { login, toast } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState('owner@greenlife.com');
-  const [password, setPassword] = useState('Password@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,11 +53,20 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      const data = await login(email, password);
+      const data = await login(email.trim(), password);
       toast(`Welcome back, ${data.user.name}!`);
       if (data.user.isSuperAdmin) {
         router.push('/admin');
-      } else if (data.tenant && !data.tenant.onboardingCompleted && data.user.roleKey === 'PHARMACY_OWNER') {
+      } else if (
+        data.tenant &&
+        ['PENDING_APPROVAL', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].includes(data.tenant.status)
+      ) {
+        router.push('/dashboard');
+      } else if (
+        data.tenant &&
+        !data.tenant.onboardingCompleted &&
+        data.user.roleKey === 'PHARMACY_OWNER'
+      ) {
         router.push('/onboarding');
       } else {
         router.push('/dashboard');
@@ -65,7 +97,7 @@ export default function LoginPage() {
               Sign in to your <span className="tc-serif-accent text-3xl sm:text-4xl">workspace</span>
             </h1>
             <p className="text-sm text-ink-3 mt-1">
-              Access your pharmacy POS, inventory, branches, or SaaS Super Admin console.
+              Access your pharmacy POS, FEFO inventory, branches, or SaaS administration console.
             </p>
 
             {error && (
@@ -82,24 +114,34 @@ export default function LoginPage() {
                   <input
                     type="email"
                     required
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="owner@pharmacy.com"
+                    placeholder="you@pharmacy.com"
                     className="tc-input pl-10"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink-2 mb-1.5">Password</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-ink-2">Password</label>
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-bold text-brand hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Enter your password"
                     className="tc-input pl-10"
                   />
                 </div>
@@ -114,54 +156,48 @@ export default function LoginPage() {
           <p className="text-xs text-ink-3 mt-6 pt-4 border-t border-line text-center">
             New pharmacy joining the platform?{' '}
             <Link href="/register" className="text-brand font-bold hover:underline">
-              Register your pharmacy free
+              Register your pharmacy
             </Link>
           </p>
         </Card>
 
-        {/* Right Demo Quick-Fill Panel (ToolCookies Dark Forest Ink Card) */}
-        <div className="lg:col-span-5 tc-plan-dark p-6 flex flex-col justify-between">
+        {/* Right Enterprise Trust Card */}
+        <Card className="lg:col-span-5 p-6 bg-bg-2 flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3DDC97]/15 text-[#6EE7B7] text-[11px] font-bold mb-4">
-              <KeyRound className="w-3.5 h-3.5" /> Quick Demo Access
+            <div className="tc-pill mb-3">
+              <ShieldCheck className="w-3.5 h-3.5" /> Enterprise Cloud Security
             </div>
-            <h2 className="text-xl font-display font-extrabold text-[#EFF6F1]">
-              Test every role & tenant isolation
+            <h2 className="font-display font-bold text-lg text-ink">
+              Built for modern Bangladesh pharmacies
             </h2>
-            <p className="text-xs text-[#A5B8AC] mt-1.5 leading-relaxed">
-              Click any seeded account below to fill credentials immediately and verify RBAC &
-              strict multi-tenant separation.
+            <p className="text-xs text-ink-3 mt-1 mb-5">
+              Encrypted sessions, rotating refresh tokens, and isolated cloud backups keep every
+              invoice and prescription protected.
             </p>
 
-            <div className="space-y-2 mt-5">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.pass);
-                    setError('');
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#16241C] hover:bg-[#1F3127] border border-[#2B4134] transition-colors flex items-center justify-between gap-2"
+            <div className="space-y-3">
+              {PLATFORM_HIGHLIGHTS.map((item) => (
+                <div
+                  key={item.title}
+                  className="p-3 rounded-xl bg-surface border border-line flex items-start gap-3"
                 >
-                  <div>
-                    <div className="text-xs font-bold text-[#EFF6F1]">{acc.label}</div>
-                    <div className="text-[11px] text-[#A5B8AC] font-mono">{acc.email}</div>
+                  <div className="w-8 h-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0 mt-0.5">
+                    {item.icon}
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#3DDC97]/15 text-[#6EE7B7]">
-                    {acc.role}
-                  </span>
-                </button>
+                  <div>
+                    <div className="text-xs font-bold text-ink">{item.title}</div>
+                    <div className="text-[11px] text-ink-3 mt-0.5 leading-relaxed">{item.desc}</div>
+                  </div>
+                </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-[#2B4134] flex items-center gap-2 text-[11px] text-[#A5B8AC]">
-            <ShieldCheck className="w-4 h-4 text-[#3DDC97] shrink-0" />
-            JWT + rotating refresh tokens & server-enforced tenantId isolation
+          <div className="mt-5 pt-4 border-t border-line flex items-center gap-2 text-[11px] text-ink-3">
+            <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+            Protected by JWT rotation, server-enforced tenantId scoping &amp; audit logs
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

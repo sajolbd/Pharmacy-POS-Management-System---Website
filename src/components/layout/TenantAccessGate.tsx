@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -20,7 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo, Button, Card } from '@/components/ui/Primitives';
 import { api, ApiClientError } from '@/lib/api';
 import { formatBDT, formatDate, formatDateTime } from '@/lib/format';
-import { BillingCycle, PlanCode } from '@/types';
+import { BillingCycle, PlanCode, SubscriptionPlan } from '@/types';
 
 export function TenantAccessGate() {
   const { session, refreshSession, logout, theme, toggleTheme, toast } = useAuth();
@@ -33,6 +33,7 @@ export function TenantAccessGate() {
 
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [form, setForm] = useState({
     planCode: (tenant?.activePlanCode || 'BASIC') as PlanCode,
     billingCycle: (sub?.billingCycle || 'MONTHLY') as BillingCycle,
@@ -42,6 +43,15 @@ export function TenantAccessGate() {
     promoCode: '',
     notes: '',
   });
+
+  useEffect(() => {
+    api
+      .get<SubscriptionPlan[]>('/auth/plans')
+      .then((res) => {
+        if (Array.isArray(res.data)) setPlans(res.data);
+      })
+      .catch(() => {});
+  }, []);
 
   if (!tenant) return null;
 
@@ -337,10 +347,23 @@ export function TenantAccessGate() {
                     onChange={(e) => setForm({ ...form, planCode: e.target.value as PlanCode })}
                     className="tc-input text-xs"
                   >
-                    <option value="FREE">Free Starter (৳0)</option>
-                    <option value="BASIC">Basic Pharmacy (৳1,490/mo)</option>
-                    <option value="PROFESSIONAL">Professional (৳3,490/mo)</option>
-                    <option value="ENTERPRISE">Enterprise Chain (৳7,990/mo)</option>
+                    {plans.length > 0 ? (
+                      plans.map((p) => {
+                        const amt = form.billingCycle === 'YEARLY' ? p.yearlyPrice : p.monthlyPrice;
+                        return (
+                          <option key={p.code} value={p.code}>
+                            {p.name} ({formatBDT(amt)}/{form.billingCycle === 'YEARLY' ? 'yr' : 'mo'})
+                          </option>
+                        );
+                      })
+                    ) : (
+                      <>
+                        <option value="FREE">Free Starter (৳0)</option>
+                        <option value="BASIC">Basic Pharmacy</option>
+                        <option value="PROFESSIONAL">Professional</option>
+                        <option value="ENTERPRISE">Enterprise Chain</option>
+                      </>
+                    )}
                   </select>
                 </div>
 

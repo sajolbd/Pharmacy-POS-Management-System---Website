@@ -198,7 +198,7 @@ export default function LandingPage() {
               href="/login"
               className="tc-btn-ghost px-7 py-3.5 text-sm sm:text-base inline-flex items-center gap-2"
             >
-              Explore Live Demo (Super Admin & POS)
+              Sign In to Workspace
             </Link>
           </div>
 
@@ -375,7 +375,7 @@ export default function LandingPage() {
                       isDark ? 'tc-btn-gold' : isPop ? 'tc-btn-brand' : 'tc-btn-ghost'
                     }`}
                   >
-                    {plan.trialDays > 0 ? `Start ${plan.trialDays}-Day Free Trial` : 'Get Started Free'}
+                    {price === 0 ? 'Get Started Free' : `Choose ${plan.name}`}
                   </Link>
                 </div>
               );

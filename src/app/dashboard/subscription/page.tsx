@@ -54,7 +54,6 @@ export default function TenantSubscriptionPage() {
   const [data, setData] = useState<SubPayload | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>('MONTHLY');
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
-  const [payMode, setPayMode] = useState<'PROOF' | 'INSTANT'>('PROOF');
   const [gateway, setGateway] = useState<'BKASH' | 'NAGAD' | 'SSLCOMMERZ' | 'MANUAL'>('BKASH');
   const [payerAccount, setPayerAccount] = useState('');
   const [trxId, setTrxId] = useState('');
@@ -100,7 +99,8 @@ export default function TenantSubscriptionPage() {
     if (!selectedPlan) return;
     setSubmitting(true);
     try {
-      if (payMode === 'PROOF' && (preview?.finalAmount ?? 0) > 0) {
+      const payable = preview?.finalAmount ?? 0;
+      if (payable > 0) {
         if (!payerAccount.trim() || !trxId.trim()) {
           toast('Please enter your sender phone/account and Transaction ID (TrxID).', 'error');
           setSubmitting(false);
@@ -119,13 +119,11 @@ export default function TenantSubscriptionPage() {
         await api.post('/tenant/subscription/checkout', {
           planCode: selectedPlan.code,
           billingCycle: cycle,
-          gateway,
-          payerAccount,
-          gatewayTransactionId: trxId.trim() || undefined,
+          gateway: 'MANUAL',
           promoCode: promoCode || undefined,
           idempotencyKey: generateIdempotencyKey('SUB'),
         });
-        toast(`Subscribed to ${selectedPlan.name} via ${gateway}!`);
+        toast(`Switched to ${selectedPlan.name}!`);
       }
       setSelectedPlan(null);
       setPromoCode('');
@@ -133,7 +131,7 @@ export default function TenantSubscriptionPage() {
       setPreview(null);
       await Promise.all([load(), refreshSession()]);
     } catch (err) {
-      toast(err instanceof ApiClientError ? err.message : 'Payment failed', 'error');
+      toast(err instanceof ApiClientError ? err.message : 'Payment submission failed', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -369,118 +367,99 @@ export default function TenantSubscriptionPage() {
         </div>
       </Card>
 
-      {/* Gateway Checkout Modal */}
+      {/* Gateway Payment Proof Modal */}
       <Modal
         open={Boolean(selectedPlan)}
         onClose={() => setSelectedPlan(null)}
         title={`Renew / Switch to ${selectedPlan?.name || ''} (${cycle})`}
-        subtitle="Submit your bKash/Nagad TrxID for Super Admin verification or run instant gateway checkout."
+        subtitle="Send payment to our official bKash/Nagad merchant number and submit your TrxID for Super Admin verification."
       >
         {selectedPlan && (
           <form onSubmit={processCheckout} className="space-y-4">
             {(preview?.finalAmount ?? 0) > 0 && (
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-bg-2 border border-line">
-                <button
-                  type="button"
-                  onClick={() => setPayMode('PROOF')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${
-                    payMode === 'PROOF' ? 'bg-brand text-brand-on' : 'text-ink-3'
-                  }`}
-                >
-                  Manual bKash/Nagad TrxID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMode('INSTANT')}
-                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${
-                    payMode === 'INSTANT' ? 'bg-brand text-brand-on' : 'text-ink-3'
-                  }`}
-                >
-                  Instant Checkout
-                </button>
-              </div>
-            )}
-
-            {payMode === 'PROOF' && (preview?.finalAmount ?? 0) > 0 && (
-              <div className="p-3 rounded-xl bg-bg-2 border border-line text-xs space-y-1">
-                <div className="font-bold text-ink">Official Payment Merchant Numbers:</div>
-                <div className="text-ink-2">
-                  <strong className="text-[#E2136E]">bKash:</strong>{' '}
-                  <span className="font-mono font-bold">
-                    {session?.paymentInstructions?.bkashNumber || '01700-112233'}
-                  </span>{' '}
-                  &nbsp;•&nbsp; <strong className="text-[#EC1C24]">Nagad:</strong>{' '}
-                  <span className="font-mono font-bold">
-                    {session?.paymentInstructions?.nagadNumber || '01800-445566'}
-                  </span>
+              <>
+                <div className="p-3 rounded-xl bg-bg-2 border border-line text-xs space-y-1">
+                  <div className="font-bold text-ink">Official Payment Merchant Numbers:</div>
+                  <div className="text-ink-2">
+                    <strong className="text-[#E2136E]">bKash:</strong>{' '}
+                    <span className="font-mono font-bold">
+                      {session?.paymentInstructions?.bkashNumber || '01700-112233'}
+                    </span>{' '}
+                    &nbsp;•&nbsp; <strong className="text-[#EC1C24]">Nagad:</strong>{' '}
+                    <span className="font-mono font-bold">
+                      {session?.paymentInstructions?.nagadNumber || '01800-445566'}
+                    </span>
+                  </div>
                 </div>
-              </div>
+
+                {/* Gateway Selector */}
+                <div>
+                  <label className="block text-xs font-bold text-ink-2 mb-2">
+                    Select Payment Method
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'BKASH', label: 'bKash', color: 'border-[#E2136E] bg-[#E2136E]/10 text-[var(--pay-bkash)]' },
+                        { id: 'NAGAD', label: 'Nagad', color: 'border-[#EC1C24] bg-[#EC1C24]/10 text-[var(--pay-nagad)]' },
+                        { id: 'SSLCOMMERZ', label: 'Card', color: 'border-sky-500 bg-sky-500/10 text-sky-500' },
+                        { id: 'MANUAL', label: 'Bank', color: 'border-brand bg-brand/10 text-brand' },
+                      ] as const
+                    ).map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setGateway(g.id)}
+                        className={`p-2.5 rounded-xl border-2 text-xs font-extrabold transition-all ${
+                          gateway === g.id ? g.color : 'border-line bg-bg text-ink-2'
+                        }`}
+                      >
+                        <CreditCard className="w-4 h-4 mx-auto mb-1" />
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-ink-2 mb-1">
+                      {gateway === 'SSLCOMMERZ' ? 'Billing Phone *' : `${gateway} Sender Number *`}
+                    </label>
+                    <input
+                      required
+                      value={payerAccount}
+                      onChange={(e) => setPayerAccount(e.target.value)}
+                      placeholder="017XX-XXXXXX"
+                      className="tc-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-ink-2 mb-1">
+                      Transaction ID (TrxID) *
+                    </label>
+                    <input
+                      required
+                      value={trxId}
+                      onChange={(e) => setTrxId(e.target.value)}
+                      placeholder="e.g. BKX92847A"
+                      className="tc-input font-mono uppercase"
+                    />
+                  </div>
+                </div>
+              </>
             )}
-
-            {/* Gateway Selector */}
-            <div>
-              <label className="block text-xs font-bold text-ink-2 mb-2">Select Payment Gateway</label>
-              <div className="grid grid-cols-4 gap-2">
-                {(
-                  [
-                    { id: 'BKASH', label: 'bKash', color: 'border-[#E2136E] bg-[#E2136E]/10 text-[var(--pay-bkash)]' },
-                    { id: 'NAGAD', label: 'Nagad', color: 'border-[#EC1C24] bg-[#EC1C24]/10 text-[var(--pay-nagad)]' },
-                    { id: 'SSLCOMMERZ', label: 'SSLCommerz', color: 'border-sky-500 bg-sky-500/10 text-sky-500' },
-                    { id: 'MANUAL', label: 'Bank', color: 'border-brand bg-brand/10 text-brand' },
-                  ] as const
-                ).map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setGateway(g.id)}
-                    className={`p-2.5 rounded-xl border-2 text-xs font-extrabold transition-all ${
-                      gateway === g.id ? g.color : 'border-line bg-bg text-ink-2'
-                    }`}
-                  >
-                    <CreditCard className="w-4 h-4 mx-auto mb-1" />
-                    {g.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-ink-2 mb-1">
-                  {gateway === 'SSLCOMMERZ' ? 'Card / Billing Phone' : `${gateway} Sender Number`}
-                </label>
-                <input
-                  required={payMode === 'PROOF' && (preview?.finalAmount ?? 0) > 0}
-                  value={payerAccount}
-                  onChange={(e) => setPayerAccount(e.target.value)}
-                  placeholder="017XX-XXXXXX"
-                  className="tc-input"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-ink-2 mb-1">
-                  Transaction ID (TrxID){payMode === 'PROOF' ? ' *' : ' (Optional)'}
-                </label>
-                <input
-                  required={payMode === 'PROOF' && (preview?.finalAmount ?? 0) > 0}
-                  value={trxId}
-                  onChange={(e) => setTrxId(e.target.value)}
-                  placeholder="e.g. BKX92847A"
-                  className="tc-input font-mono uppercase"
-                />
-              </div>
-            </div>
 
             {/* Promo Code */}
             <div>
               <label className="block text-xs font-bold text-ink-2 mb-1">
-                Promotional Code (Try LAUNCH20 or PHARMA500)
+                Promotional Code (Optional)
               </label>
               <div className="flex gap-2">
                 <input
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                  placeholder="LAUNCH20"
+                  placeholder="Enter promo code"
                   className="tc-input font-mono uppercase"
                 />
                 <Button
@@ -513,15 +492,14 @@ export default function TenantSubscriptionPage() {
 
             <div className="flex items-center justify-between pt-2">
               <span className="text-[11px] text-ink-3 inline-flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-brand" />{' '}
-                {payMode === 'PROOF' ? 'Verified by Super Admin' : 'Encrypted idempotent checkout'}
+                <ShieldCheck className="w-3.5 h-3.5 text-brand" /> Verified by Super Admin before activation
               </span>
               <Button type="submit" disabled={submitting}>
                 {submitting
-                  ? 'Processing...'
-                  : payMode === 'PROOF' && (preview?.finalAmount ?? 0) > 0
-                    ? `Submit ${formatBDT(preview?.finalAmount)} Proof`
-                    : `Pay ${formatBDT(preview?.finalAmount)}`}
+                  ? 'Submitting...'
+                  : (preview?.finalAmount ?? 0) > 0
+                    ? `Submit ${formatBDT(preview?.finalAmount)} TrxID`
+                    : `Activate ${selectedPlan.name}`}
               </Button>
             </div>
           </form>
