@@ -79,7 +79,7 @@ function PosTerminalInner() {
 
   const loadCatalog = useCallback(async () => {
     if (!effectiveBranchId) return;
-    const q = new URLSearchParams({ limit: '50', ...(search ? { search } : {}) });
+    const q = new URLSearchParams({ limit: '250', ...(search ? { search } : {}) });
     const res = await api.get<Medicine[]>(`/medicines?${q.toString()}`, effectiveBranchId);
     setCatalog(res.data);
   }, [effectiveBranchId, search]);
