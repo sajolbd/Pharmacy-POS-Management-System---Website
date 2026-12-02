@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
+  BellRing,
   Building2,
+  CheckCircle2,
+  Clock,
   CreditCard,
   TrendingDown,
   TrendingUp,
@@ -22,9 +25,29 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { api } from '@/lib/api';
+import { api, ApiClientError } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { formatBDT, formatDate } from '@/lib/format';
-import { Badge, Card, PageHeader, StatCard } from '@/components/ui/Primitives';
+import { Badge, Button, Card, PageHeader, StatCard } from '@/components/ui/Primitives';
+
+interface PendingApprovalRow {
+  _id: string;
+  tenantCode: string;
+  name: string;
+  activePlanCode: string;
+  profile: { email: string; phone: string };
+  createdAt: string;
+  latestPayment?: {
+    _id: string;
+    invoiceNumber: string;
+    gateway: string;
+    payerAccount?: string;
+    gatewayTransactionId?: string;
+    amount: number;
+    billingCycle: string;
+    status: string;
+  } | null;
+}
 
 interface AdminOverview {
   kpis: {
@@ -41,9 +64,12 @@ interface AdminOverview {
     mrr: number;
     arr: number;
     churnRate: number;
+    pendingPaymentsCount?: number;
+    upcomingRenewalsCount?: number;
   };
   revenueTrend: Array<{ month: string; revenue: number; signups: number }>;
   planDistribution: Array<{ plan: string; count: number }>;
+  pendingApprovals?: PendingApprovalRow[];
   recentTenants: Array<{
     _id: string;
     tenantCode: string;
@@ -65,24 +91,59 @@ interface AdminOverview {
 }
 
 export default function SuperAdminOverviewPage() {
+  const { toast } = useAuth();
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get<AdminOverview>('/admin/overview').then((r) => setData(r.data)).catch(() => {});
+  const load = useCallback(async () => {
+    const r = await api.get<AdminOverview>('/admin/overview');
+    setData(r.data);
   }, []);
 
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
+
+  async function quickApprove(tenant: PendingApprovalRow) {
+    setApprovingId(tenant._id);
+    try {
+      await api.post(`/admin/tenants/${tenant._id}/approve-payment`, {
+        paymentId: tenant.latestPayment?._id,
+        notes: 'Verified & approved from Super Admin Overview',
+      });
+      toast(`Payment verified and "${tenant.name}" is now ACTIVE!`);
+      await load();
+    } catch (err) {
+      toast(err instanceof ApiClientError ? err.message : 'Approval failed', 'error');
+    } finally {
+      setApprovingId(null);
+    }
+  }
+
   const k = data?.kpis;
+  const pendingList = data?.pendingApprovals || [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Platform"
         accent="Overview"
-        subtitle="Real-time multi-tenant SaaS health, MRR/ARR revenue, pharmacy adoption & churn."
+        subtitle="Real-time multi-tenant SaaS health, payment approvals, MRR/ARR revenue & 7-day renewal alerts."
         actions={
-          <Link href="/admin/tenants" className="tc-btn-brand px-4 py-2 text-xs font-bold">
-            Manage Pharmacies
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {(k?.upcomingRenewalsCount ?? 0) > 0 && (
+              <Link
+                href="/admin/payments?tab=reminders"
+                className="px-3.5 py-2 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                {k?.upcomingRenewalsCount} Renewal(s) Due ≤7d
+              </Link>
+            )}
+            <Link href="/admin/tenants" className="tc-btn-brand px-4 py-2 text-xs font-bold">
+              Manage Pharmacies
+            </Link>
+          </div>
         }
       />
 
@@ -98,7 +159,7 @@ export default function SuperAdminOverviewPage() {
         <StatCard
           label="Total Platform Revenue"
           value={formatBDT(k?.totalRevenue)}
-          hint={`${k?.activeSubscriptions ?? 0} active paid/free subs`}
+          hint={`${k?.activeSubscriptions ?? 0} active subs • ${k?.pendingPaymentsCount ?? 0} pending`}
           icon={<Wallet className="w-5 h-5" />}
           tone="gold"
         />
@@ -117,6 +178,87 @@ export default function SuperAdminOverviewPage() {
           tone={k && k.churnRate > 5 ? 'danger' : 'brand'}
         />
       </div>
+
+      {/* Pending Registrations & Payment Approvals Queue */}
+      {pendingList.length > 0 && (
+        <Card className="p-5 border-2 border-amber-500/40 bg-amber-500/5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-bold text-base text-ink">
+                  Pending Pharmacy Registrations &amp; Payment Approvals ({pendingList.length})
+                </h3>
+                <p className="text-xs text-ink-3">
+                  Verify bKash/Nagad TrxID below to unlock pharmacy POS access &amp; send confirmation email.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/admin/tenants?status=PENDING_APPROVAL"
+              className="text-xs font-bold text-brand hover:underline"
+            >
+              Open Full Approval Center →
+            </Link>
+          </div>
+
+          <div className="space-y-2.5">
+            {pendingList.map((t) => (
+              <div
+                key={t._id}
+                className="p-3.5 rounded-xl bg-surface border border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-ink">{t.name}</span>
+                    <Badge tone="brand">
+                      {t.activePlanCode} ({t.latestPayment?.billingCycle || 'MONTHLY'})
+                    </Badge>
+                    <Badge tone="warning">PENDING APPROVAL</Badge>
+                  </div>
+                  <div className="text-xs text-ink-3">
+                    {t.tenantCode} • {t.profile.email} • {t.profile.phone} • Joined {formatDate(t.createdAt)}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <div className="text-left lg:text-right text-xs">
+                    <div className="font-display font-extrabold text-base text-brand tabular-nums">
+                      {formatBDT(t.latestPayment?.amount ?? 0)}
+                    </div>
+                    <div className="font-mono text-[11px] text-ink-2">
+                      {t.latestPayment?.gateway || 'MANUAL'} •{' '}
+                      {t.latestPayment?.gatewayTransactionId ? (
+                        <span className="font-bold text-ink">
+                          TrxID: {t.latestPayment.gatewayTransactionId}
+                        </span>
+                      ) : (
+                        <span className="text-amber-400">TrxID not submitted yet</span>
+                      )}
+                    </div>
+                    {t.latestPayment?.payerAccount && (
+                      <div className="text-[11px] text-ink-3">
+                        From: {t.latestPayment.payerAccount}
+                      </div>
+                    )}
+                  </div>
+
+                  <Button
+                    size="sm"
+                    disabled={approvingId === t._id}
+                    onClick={() => quickApprove(t)}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {approvingId === t._id ? 'Approving...' : 'Verify & Approve'}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Analytics Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -248,6 +390,17 @@ export default function SuperAdminOverviewPage() {
                     {formatBDT(p.amount)}
                   </div>
                   <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                    <Badge
+                      tone={
+                        p.status === 'COMPLETED'
+                          ? 'success'
+                          : p.status === 'PENDING'
+                            ? 'warning'
+                            : 'danger'
+                      }
+                    >
+                      {p.status}
+                    </Badge>
                     <Badge
                       tone={
                         p.gateway === 'BKASH'

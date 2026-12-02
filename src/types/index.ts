@@ -138,6 +138,39 @@ export interface AnnouncementItem {
   createdAt: string;
 }
 
+export interface LatestPaymentSummary {
+  _id: string;
+  invoiceNumber: string;
+  planCode: PlanCode;
+  billingCycle: BillingCycle;
+  gateway: 'BKASH' | 'NAGAD' | 'SSLCOMMERZ' | 'MANUAL';
+  payerAccount?: string;
+  gatewayTransactionId?: string;
+  amount: number;
+  discountAmount?: number;
+  promoCode?: string;
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED';
+  notes?: string;
+  paidAt?: string;
+  createdAt?: string;
+}
+
+export interface RenewalInfo {
+  daysUntilExpiry: number;
+  dueDate: string;
+  renewalAmount: number;
+  billingCycle: BillingCycle;
+  needsRenewalSoon: boolean;
+  isExpired: boolean;
+}
+
+export interface PaymentInstructions {
+  bkashNumber: string;
+  nagadNumber: string;
+  supportPhone?: string;
+  supportEmail?: string;
+}
+
 export interface SessionData {
   user: AuthUser;
   tenant: TenantInfo | null;
@@ -151,6 +184,9 @@ export interface SessionData {
     autoRenew: boolean;
     finalAmount: number;
   } | null;
+  latestPayment?: LatestPaymentSummary | null;
+  renewalInfo?: RenewalInfo | null;
+  paymentInstructions?: PaymentInstructions | null;
   effectivePlan: {
     planCode: PlanCode;
     planName: string;

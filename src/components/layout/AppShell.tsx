@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Boxes,
   Building2,
@@ -30,6 +31,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo } from '@/components/ui/Primitives';
+import { TenantAccessGate } from '@/components/layout/TenantAccessGate';
+import { formatBDT, formatDate } from '@/lib/format';
 
 interface NavItem {
   label: string;
@@ -100,9 +103,15 @@ export function AppShell({
       router.replace('/admin');
       return;
     }
+    const isLockedTenant =
+      mode === 'tenant' &&
+      session.tenant &&
+      ['PENDING_APPROVAL', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].includes(session.tenant.status);
+
     if (
       mode === 'tenant' &&
       session.tenant &&
+      !isLockedTenant &&
       !session.tenant.onboardingCompleted &&
       session.user.roleKey === 'PHARMACY_OWNER' &&
       pathname !== '/onboarding'
@@ -120,6 +129,15 @@ export function AppShell({
         </div>
       </div>
     );
+  }
+
+  // Strict SaaS Gate: block all pharmacy screens until Super Admin approves & payment is cleared
+  if (
+    mode === 'tenant' &&
+    session.tenant &&
+    ['PENDING_APPROVAL', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].includes(session.tenant.status)
+  ) {
+    return <TenantAccessGate />;
   }
 
   const navItems =
@@ -286,6 +304,32 @@ export function AppShell({
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1600px] w-full mx-auto">
+          {mode === 'tenant' && session.renewalInfo?.needsRenewalSoon && (
+            <div className="mb-5 p-3.5 sm:px-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+              <div className="flex items-start sm:items-center gap-3 text-xs sm:text-sm">
+                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <span className="font-bold text-ink">
+                    Subscription Renewal Due in {Math.max(0, session.renewalInfo.daysUntilExpiry)}{' '}
+                    day(s)
+                  </span>{' '}
+                  <span className="text-ink-2">
+                    ({formatDate(session.renewalInfo.dueDate)}) — Payable amount:{' '}
+                    <strong className="text-amber-300 tabular-nums">
+                      {formatBDT(session.renewalInfo.renewalAmount)}
+                    </strong>
+                    . Renew early to avoid service interruption.
+                  </span>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/subscription"
+                className="tc-btn-brand px-4 py-1.5 text-xs font-bold shrink-0 text-center"
+              >
+                Pay &amp; Renew Now
+              </Link>
+            </div>
+          )}
           {children}
         </main>
       </div>

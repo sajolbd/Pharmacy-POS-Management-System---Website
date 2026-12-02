@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Building2, Check, Receipt, Sparkles, Store } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { TenantAccessGate } from '@/components/layout/TenantAccessGate';
 import { BrandLogo, Button, Card } from '@/components/ui/Primitives';
 import { api, ApiClientError } from '@/lib/api';
 import { PlanCode } from '@/types';
@@ -75,6 +76,13 @@ export default function OnboardingPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (
+    session?.tenant &&
+    ['PENDING_APPROVAL', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].includes(session.tenant.status)
+  ) {
+    return <TenantAccessGate />;
   }
 
   return (
