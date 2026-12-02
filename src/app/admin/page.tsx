@@ -29,6 +29,11 @@ import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { formatBDT, formatDate } from '@/lib/format';
 import { Badge, Button, Card, PageHeader, StatCard } from '@/components/ui/Primitives';
+import {
+  ActiveSubscriptionRow,
+  SubscriptionExpiryPanel,
+  UpcomingRenewalRow,
+} from '@/components/admin/SubscriptionExpiryPanel';
 
 interface PendingApprovalRow {
   _id: string;
@@ -70,6 +75,8 @@ interface AdminOverview {
   revenueTrend: Array<{ month: string; revenue: number; signups: number }>;
   planDistribution: Array<{ plan: string; count: number }>;
   pendingApprovals?: PendingApprovalRow[];
+  upcomingRenewals?: UpcomingRenewalRow[];
+  activeSubscriptionsList?: ActiveSubscriptionRow[];
   recentTenants: Array<{
     _id: string;
     tenantCode: string;
@@ -77,6 +84,15 @@ interface AdminOverview {
     status: string;
     activePlanCode: string;
     createdAt: string;
+    subscription?: {
+      planCode: string;
+      billingCycle: string;
+      status: string;
+      startDate: string;
+      validUntil: string;
+      daysLeft: number | null;
+      finalAmount: number;
+    } | null;
   }>;
   recentPayments: Array<{
     _id: string;
@@ -86,6 +102,7 @@ interface AdminOverview {
     status: string;
     planCode: string;
     paidAt?: string;
+    createdAt?: string;
     tenantId?: { name: string; tenantCode: string };
   }>;
 }
@@ -260,6 +277,13 @@ export default function SuperAdminOverviewPage() {
         </Card>
       )}
 
+      {/* 7-Day Expiry Notifications & Subscribed Pharmacies Date Table */}
+      <SubscriptionExpiryPanel
+        upcomingRenewals={data?.upcomingRenewals || []}
+        activeSubscriptions={data?.activeSubscriptionsList || []}
+        onRefresh={load}
+      />
+
       {/* Analytics Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-8 p-5">
@@ -345,6 +369,24 @@ export default function SuperAdminOverviewPage() {
                   <div className="text-xs text-ink-3 font-mono">
                     {t.tenantCode} • Joined {formatDate(t.createdAt)}
                   </div>
+                  {t.subscription && (
+                    <div className="text-[11px] text-ink-2 mt-0.5">
+                      Sub: {formatDate(t.subscription.startDate)} →{' '}
+                      <strong
+                        className={
+                          t.subscription.planCode !== 'FREE' &&
+                          t.subscription.daysLeft !== null &&
+                          t.subscription.daysLeft <= 7
+                            ? 'text-amber-300'
+                            : 'text-ink'
+                        }
+                      >
+                        {t.subscription.planCode === 'FREE'
+                          ? 'No Expiry'
+                          : formatDate(t.subscription.validUntil)}
+                      </strong>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Badge tone="info">{t.activePlanCode}</Badge>
@@ -383,6 +425,7 @@ export default function SuperAdminOverviewPage() {
                   </div>
                   <div className="text-xs text-ink-3 font-mono">
                     {p.invoiceNumber} • {p.planCode}
+                    {(p.paidAt || p.createdAt) && ` • ${formatDate(p.paidAt || p.createdAt)}`}
                   </div>
                 </div>
                 <div className="text-right shrink-0">

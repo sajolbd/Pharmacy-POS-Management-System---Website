@@ -32,6 +32,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo } from '@/components/ui/Primitives';
 import { TenantAccessGate } from '@/components/layout/TenantAccessGate';
+import { AdminNotificationBell } from '@/components/layout/AdminNotificationBell';
 import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { formatBDT, formatDate } from '@/lib/format';
 
@@ -292,6 +293,8 @@ export function AppShell({
                 <span className="hidden sm:inline">Open POS</span>
               </Link>
             )}
+
+            {mode === 'admin' && <AdminNotificationBell />}
 
             <button
               onClick={toggleTheme}
