@@ -418,6 +418,8 @@ export default function AdminSettingsPage() {
               <label className="block text-xs font-bold text-ink-2 mb-1">Grace Period Days</label>
               <input
                 type="number"
+                min={0}
+                max={30}
                 className="tc-input"
                 value={s.subscriptionConfig.gracePeriodDays}
                 onChange={(e) =>
@@ -425,11 +427,14 @@ export default function AdminSettingsPage() {
                     ...s,
                     subscriptionConfig: {
                       ...s.subscriptionConfig,
-                      gracePeriodDays: Number(e.target.value),
+                      gracePeriodDays: Math.min(30, Math.max(0, Math.floor(Number(e.target.value) || 0))),
                     },
                   })
                 }
               />
+              <p className="text-[10px] text-ink-3 mt-1">
+                Days a paid pharmacy can keep using POS after expiry (0 = lock immediately, max 30).
+              </p>
             </div>
           </div>
           <div className="space-y-2 pt-2 text-xs">

@@ -305,6 +305,41 @@ export function AppShell({
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1600px] w-full mx-auto">
+          {mode === 'tenant' && session.renewalInfo?.inGracePeriod && (
+            <div
+              role="alert"
+              className="mb-5 p-3.5 sm:px-5 rounded-2xl border border-red-500/50 bg-red-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print"
+            >
+              <div className="flex items-start sm:items-center gap-3 text-xs sm:text-sm">
+                <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <span className="font-bold text-ink">
+                    পেমেন্ট বাকি — Subscription expired on {formatDate(session.renewalInfo.dueDate)}
+                  </span>{' '}
+                  <span className="text-ink-2">
+                    POS চালু আছে আর মাত্র{' '}
+                    <strong className="text-red-300">
+                      {session.renewalInfo.graceDaysLeft ?? 0} দিন
+                    </strong>
+                    {session.renewalInfo.graceEndsAt
+                      ? ` (${formatDate(session.renewalInfo.graceEndsAt)} পর্যন্ত)`
+                      : ''}
+                    । এর মধ্যে{' '}
+                    <strong className="text-red-300 tabular-nums">
+                      {formatBDT(session.renewalInfo.renewalAmount)}
+                    </strong>{' '}
+                    পেমেন্ট না দিলে অ্যাকাউন্ট লক হয়ে যাবে।
+                  </span>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/subscription"
+                className="tc-btn-brand px-4 py-1.5 text-xs font-bold shrink-0 text-center"
+              >
+                Pay Now
+              </Link>
+            </div>
+          )}
           {mode === 'tenant' && session.renewalInfo?.needsRenewalSoon && (
             <div className="mb-5 p-3.5 sm:px-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
               <div className="flex items-start sm:items-center gap-3 text-xs sm:text-sm">

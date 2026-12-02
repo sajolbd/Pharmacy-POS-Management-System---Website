@@ -162,6 +162,11 @@ export interface RenewalInfo {
   billingCycle: BillingCycle;
   needsRenewalSoon: boolean;
   isExpired: boolean;
+  /** Period ended but still inside Super Admin grace window (POS usable, payment overdue). */
+  inGracePeriod?: boolean;
+  gracePeriodDays?: number;
+  graceEndsAt?: string | null;
+  graceDaysLeft?: number;
 }
 
 export interface PaymentInstructions {
