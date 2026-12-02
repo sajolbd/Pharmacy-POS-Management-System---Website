@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -80,6 +80,7 @@ export default function MedicinesPage() {
   const [stockFilter, setStockFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [loadingList, setLoadingList] = useState(false);
+  const reqSeqRef = useRef(0);
 
   // Sync BD Pharma Catalog button state
   const [syncingBd, setSyncingBd] = useState(false);
@@ -116,6 +117,7 @@ export default function MedicinesPage() {
   }, [activeBranchId]);
 
   const loadMedicines = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoadingList(true);
     try {
       const q = new URLSearchParams({
@@ -129,12 +131,13 @@ export default function MedicinesPage() {
         ...(search.trim() ? { search: search.trim() } : {}),
       });
       const res = await api.get<Medicine[]>(`/medicines?${q.toString()}`, activeBranchId || undefined);
+      if (seq !== reqSeqRef.current) return;
       setRows(res.data);
       setMeta(res.meta);
     } catch {
-      setRows([]);
+      if (seq === reqSeqRef.current) setRows([]);
     } finally {
-      setLoadingList(false);
+      if (seq === reqSeqRef.current) setLoadingList(false);
     }
   }, [page, search, categoryFilter, stockFilter, selectedCompanyId, activeBranchId]);
 
@@ -143,8 +146,11 @@ export default function MedicinesPage() {
   }, [loadCompanies]);
 
   useEffect(() => {
-    loadMedicines().catch(() => {});
-  }, [loadMedicines]);
+    const timer = setTimeout(() => {
+      loadMedicines().catch(() => {});
+    }, search.trim() ? 120 : 0);
+    return () => clearTimeout(timer);
+  }, [loadMedicines, search]);
 
   // Seed inline drafts whenever rows refresh while quickEditMode is active
   useEffect(() => {

@@ -3,12 +3,10 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
-  Barcode,
   CheckCircle2,
   CreditCard,
   Minus,
   Plus,
-  Search,
   ShoppingCart,
   Sparkles,
   Trash2,
@@ -16,10 +14,14 @@ import {
 } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { formatBDT, formatDate, generateIdempotencyKey } from '@/lib/format';
+import { formatBDT, generateIdempotencyKey } from '@/lib/format';
 import { Badge, Button, Card, Modal } from '@/components/ui/Primitives';
+import { PosCatalogPanel } from '@/components/pos/PosCatalogPanel';
 import { PrintableSale, ReceiptView } from '@/components/pos/ReceiptView';
 import { Medicine } from '@/types';
+
+// In-memory SPA catalog cache keyed by `${tenantId}:${branchId}` for 0ms repeat POS opens
+const posCatalogMemoryCache = new Map<string, Medicine[]>();
 
 interface CartLine {
   medicine: Medicine;
@@ -55,8 +57,10 @@ function PosTerminalInner() {
       : session?.branches?.[0]?._id || '';
 
   const [search, setSearch] = useState('');
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK'>('ALL');
   const [barcodeInput, setBarcodeInput] = useState('');
   const [catalog, setCatalog] = useState<Medicine[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
 
@@ -76,13 +80,54 @@ function PosTerminalInner() {
   const [newCust, setNewCust] = useState({ name: '', phone: '', address: '' });
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const loadSeqRef = useRef(0);
+  const cacheKey = session?.tenant?._id && effectiveBranchId
+    ? `${session.tenant._id}:${effectiveBranchId}`
+    : '';
 
+  // Load full branch catalog ONCE so typing filters instantaneously in 0ms (no network lag per keypress!)
   const loadCatalog = useCallback(async () => {
     if (!effectiveBranchId) return;
-    const q = new URLSearchParams({ limit: '250', ...(search ? { search } : {}) });
-    const res = await api.get<Medicine[]>(`/medicines?${q.toString()}`, effectiveBranchId);
-    setCatalog(res.data);
-  }, [effectiveBranchId, search]);
+    const seq = ++loadSeqRef.current;
+
+    const cached = cacheKey ? posCatalogMemoryCache.get(cacheKey) : undefined;
+    if (cached && cached.length > 0) {
+      setCatalog(cached);
+      setCatalogLoading(false);
+    } else {
+      setCatalogLoading(true);
+    }
+
+    try {
+      const firstRes = await api.get<Medicine[]>(
+        '/medicines?limit=300&page=1',
+        effectiveBranchId
+      );
+      if (seq !== loadSeqRef.current) return;
+
+      const firstBatch = firstRes.data || [];
+      setCatalog(firstBatch);
+      if (cacheKey) posCatalogMemoryCache.set(cacheKey, firstBatch);
+      setCatalogLoading(false);
+
+      const totalPages = firstRes.meta?.totalPages || 1;
+      if (totalPages > 1) {
+        const restPages = Array.from({ length: Math.min(totalPages - 1, 4) }, (_, idx) =>
+          api
+            .get<Medicine[]>(`/medicines?limit=300&page=${idx + 2}`, effectiveBranchId)
+            .then((r) => r.data || [])
+            .catch(() => [] as Medicine[])
+        );
+        const extra = await Promise.all(restPages);
+        if (seq !== loadSeqRef.current) return;
+        const fullCatalog = [...firstBatch, ...extra.flat()];
+        setCatalog(fullCatalog);
+        if (cacheKey) posCatalogMemoryCache.set(cacheKey, fullCatalog);
+      }
+    } finally {
+      if (seq === loadSeqRef.current) setCatalogLoading(false);
+    }
+  }, [effectiveBranchId, cacheKey]);
 
   const loadCustomers = useCallback(async () => {
     const res = await api.get<CustomerOption[]>('/customers?limit=100');
@@ -160,11 +205,19 @@ function PosTerminalInner() {
     [toast]
   );
 
-  // Barcode lookup handler (works with USB/Bluetooth hardware barcode scanners sending Enter)
+  // Barcode lookup handler (instant local match first, falls back to server barcode lookup)
   async function handleBarcodeScan(e: React.FormEvent) {
     e.preventDefault();
     const code = barcodeInput.trim();
     if (!code) return;
+    const localMatch = catalog.find(
+      (m) => (m.barcode || '').trim().toLowerCase() === code.toLowerCase()
+    );
+    if (localMatch) {
+      addToCart(localMatch);
+      setBarcodeInput('');
+      return;
+    }
     try {
       const res = await api.get<Medicine>(`/medicines/barcode/${encodeURIComponent(code)}`, effectiveBranchId);
       addToCart(res.data);
@@ -174,8 +227,9 @@ function PosTerminalInner() {
     }
   }
 
-  // Keyboard shortcuts: F2 focuses search
+  // Auto-focus search bar on POS open + F2 shortcut
   useEffect(() => {
+    searchRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
         e.preventDefault();
@@ -281,91 +335,21 @@ function PosTerminalInner() {
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
       {/* Left 7 Cols: Search, Barcode Scanner & Medicine Grid */}
-      <div className="xl:col-span-7 space-y-4">
-        <Card className="p-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                ref={searchRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search medicine, generic, brand... (F2)"
-                className="tc-input pl-10"
-              />
-            </div>
-
-            <form onSubmit={handleBarcodeScan} className="relative flex gap-2">
-              <div className="relative flex-1">
-                <Barcode className="w-4 h-4 text-brand absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  value={barcodeInput}
-                  onChange={(e) => setBarcodeInput(e.target.value)}
-                  placeholder="Scan barcode & press Enter..."
-                  className="tc-input pl-10 font-mono"
-                />
-              </div>
-              <Button type="submit" size="sm" variant="ghost">
-                Scan
-              </Button>
-            </form>
-          </div>
-          <div className="flex items-center justify-between text-[11px] text-ink-3 mt-2.5">
-            <span>
-              Active Branch: <strong className="text-brand">{branchName || 'Default'}</strong> •
-              Automatic FEFO (First Expired, First Out) enabled
-            </span>
-            {prescriptionId && <Badge tone="info">Linked Prescription Active</Badge>}
-          </div>
-        </Card>
-
-        {/* Medicine Catalog Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[calc(100vh-230px)] overflow-y-auto pr-1">
-          {catalog.map((med) => {
-            const avail = med.availableStock ?? 0;
-            const out = avail <= 0;
-            return (
-              <button
-                key={med._id}
-                type="button"
-                disabled={out}
-                onClick={() => addToCart(med)}
-                className={`tc-card p-3.5 text-left transition-all flex flex-col justify-between ${
-                  out
-                    ? 'opacity-50 cursor-not-allowed'
-                    : 'hover:border-brand hover:-translate-y-0.5 cursor-pointer'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="font-display font-bold text-sm text-ink leading-tight">
-                      {med.name}
-                    </div>
-                    <span className="font-display font-extrabold text-sm text-brand tabular-nums shrink-0">
-                      {formatBDT(med.activeSellingPrice ?? med.sellingPrice)}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-ink-3 mt-0.5 truncate">
-                    {med.genericName} • {med.strength}
-                  </div>
-                  <div className="text-[10px] text-ink-3 font-mono mt-1">{med.barcode}</div>
-                </div>
-
-                <div className="flex items-center justify-between mt-3 pt-2 border-t border-line">
-                  <Badge tone={out ? 'danger' : avail <= med.reorderLevel ? 'warning' : 'success'}>
-                    {out ? 'Out of stock' : `${avail} in stock`}
-                  </Badge>
-                  {med.nearestExpiry && (
-                    <span className="text-[10px] text-ink-3 font-mono">
-                      Exp {formatDate(med.nearestExpiry)}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <PosCatalogPanel
+        catalog={catalog}
+        catalogLoading={catalogLoading}
+        search={search}
+        onSearchChange={setSearch}
+        stockFilter={stockFilter}
+        onStockFilterChange={setStockFilter}
+        barcodeInput={barcodeInput}
+        onBarcodeInputChange={setBarcodeInput}
+        onBarcodeScan={handleBarcodeScan}
+        onSelectMedicine={addToCart}
+        searchRef={searchRef}
+        branchName={branchName}
+        prescriptionLinked={Boolean(prescriptionId)}
+      />
 
       {/* Right 5 Cols: Cart, Discounts, Split Payments & Checkout */}
       <Card className="xl:col-span-5 p-4 sm:p-5 space-y-4 sticky top-20">
