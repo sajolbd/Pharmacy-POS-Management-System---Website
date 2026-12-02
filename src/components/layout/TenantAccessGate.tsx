@@ -63,8 +63,8 @@ export function TenantAccessGate() {
   const paymentSubmitted =
     latestPayment?.status === 'PENDING' && Boolean(latestPayment?.gatewayTransactionId);
 
-  const bkashNumber = instructions?.bkashNumber || '01700-112233';
-  const nagadNumber = instructions?.nagadNumber || '01800-445566';
+  const bkashNumber = instructions?.bkashNumber || '01779024048';
+  const nagadNumber = instructions?.nagadNumber || '01779024048';
 
   async function handleRefreshStatus() {
     setChecking(true);

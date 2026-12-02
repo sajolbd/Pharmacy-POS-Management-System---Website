@@ -50,9 +50,9 @@ function RegisterFormInner() {
   const [payConfig, setPayConfig] = useState<PaymentConfig>({
     requireAdminApproval: true,
     bkashEnabled: true,
-    bkashNumber: '01700-112233',
+    bkashNumber: '01779024048',
     nagadEnabled: true,
-    nagadNumber: '01800-445566',
+    nagadNumber: '01779024048',
     sslcommerzEnabled: true,
   });
 

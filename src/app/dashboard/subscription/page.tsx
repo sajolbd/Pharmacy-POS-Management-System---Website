@@ -383,11 +383,11 @@ export default function TenantSubscriptionPage() {
                   <div className="text-ink-2">
                     <strong className="text-[#E2136E]">bKash:</strong>{' '}
                     <span className="font-mono font-bold">
-                      {session?.paymentInstructions?.bkashNumber || '01700-112233'}
+                      {session?.paymentInstructions?.bkashNumber || '01779024048'}
                     </span>{' '}
                     &nbsp;•&nbsp; <strong className="text-[#EC1C24]">Nagad:</strong>{' '}
                     <span className="font-mono font-bold">
-                      {session?.paymentInstructions?.nagadNumber || '01800-445566'}
+                      {session?.paymentInstructions?.nagadNumber || '01779024048'}
                     </span>
                   </div>
                 </div>
