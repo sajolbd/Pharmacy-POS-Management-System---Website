@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
 import { BrandLogo, Button, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { useAuth } from '@/context/AuthContext';
 import { api, ApiClientError } from '@/lib/api';
 
@@ -50,7 +51,7 @@ function ResetPasswordInner() {
   }
 
   return (
-    <div className="min-h-screen bg-bg flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4 sm:p-6">
       <Card className="w-full max-w-md p-6 sm:p-8">
         <Link href="/">
           <BrandLogo subtitle="Reset Password" />
@@ -150,6 +151,7 @@ function ResetPasswordInner() {
           </Link>
         </div>
       </Card>
+      <SiteCreditFooter compact className="mt-4 border-t-0" />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { BrandLogo, Button, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { ApiClientError } from '@/lib/api';
 
 const PLATFORM_HIGHLIGHTS = [
@@ -199,6 +200,7 @@ export default function LoginPage() {
           </div>
         </Card>
       </div>
+      <SiteCreditFooter compact className="mt-6 border-t-0" />
     </div>
   );
 }

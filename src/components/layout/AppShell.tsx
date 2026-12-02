@@ -32,6 +32,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo } from '@/components/ui/Primitives';
 import { TenantAccessGate } from '@/components/layout/TenantAccessGate';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { formatBDT, formatDate } from '@/lib/format';
 
 interface NavItem {
@@ -332,6 +333,8 @@ export function AppShell({
           )}
           {children}
         </main>
+
+        <SiteCreditFooter compact />
       </div>
     </div>
   );

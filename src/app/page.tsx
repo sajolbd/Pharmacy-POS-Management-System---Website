@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { BrandLogo, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { api } from '@/lib/api';
 import { formatBDT } from '@/lib/format';
 import { BillingCycle, SubscriptionPlan } from '@/types';
@@ -384,9 +385,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="border-t border-line py-8 px-4 text-center text-xs text-ink-3">
-        © {new Date().getFullYear()} PharmaCookies Cloud — Multi-Tenant Pharmacy POS & Healthcare SaaS Platform.
-      </footer>
+      <SiteCreditFooter />
     </div>
   );
 }

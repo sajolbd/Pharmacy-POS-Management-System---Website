@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo, Button, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { api, ApiClientError } from '@/lib/api';
 import { formatBDT } from '@/lib/format';
 import { BillingCycle, PlanCode, SubscriptionPlan } from '@/types';
@@ -532,6 +533,7 @@ function RegisterFormInner() {
             </div>
           </Card>
         </form>
+        <SiteCreditFooter compact className="border-t-0" />
       </div>
     </div>
   );

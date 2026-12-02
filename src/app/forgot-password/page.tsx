@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Mail } from 'lucide-react';
 import { BrandLogo, Button, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { api, ApiClientError } from '@/lib/api';
 
 export default function ForgotPasswordPage() {
@@ -27,7 +28,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4 sm:p-6">
       <Card className="w-full max-w-md p-6 sm:p-8">
         <Link href="/">
           <BrandLogo subtitle="Account Recovery" />
@@ -100,6 +101,7 @@ export default function ForgotPasswordPage() {
           </Link>
         </div>
       </Card>
+      <SiteCreditFooter compact className="mt-4 border-t-0" />
     </div>
   );
 }

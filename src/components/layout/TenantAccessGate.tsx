@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Badge, BrandLogo, Button, Card } from '@/components/ui/Primitives';
+import { SiteCreditFooter } from '@/components/layout/SiteCreditFooter';
 import { api, ApiClientError } from '@/lib/api';
 import { formatBDT, formatDate, formatDateTime } from '@/lib/format';
 import { BillingCycle, PlanCode, SubscriptionPlan } from '@/types';
@@ -449,6 +450,7 @@ export function TenantAccessGate() {
           </div>
         )}
       </main>
+      <SiteCreditFooter compact />
     </div>
   );
 }
