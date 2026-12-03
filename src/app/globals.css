@@ -38,10 +38,10 @@
   --btn-grad: linear-gradient(180deg, #16A86E 0%, #0E8F5B 60%, #0C8051 100%);
   --btn-gold-grad: linear-gradient(180deg, #FFD54F 0%, #FFC21A 55%, #FFB300 100%);
   --shadow: 0 1px 2px rgba(21, 19, 15, 0.05), 0 14px 34px -18px rgba(21, 19, 15, 0.16);
-  --f-display: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --f-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-serif: "Instrument Serif", Georgia, serif;
-  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --f-display: var(--fc-bricolage), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --f-body: var(--fc-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-serif: var(--fc-instrument), Georgia, serif;
+  --f-mono: var(--fc-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 

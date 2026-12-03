@@ -1,22 +1,39 @@
 'use client';
 
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 import { formatBDT, formatDateTime } from './format';
 
-export function exportRowsToExcel(
+// xlsx (~430KB) and jsPDF (~350KB) are loaded on demand only — keeping them out of
+// the initial bundle for every page that touches an export button (POS included).
+type XlsxModule = typeof import('xlsx');
+
+async function loadXlsx(): Promise<XlsxModule> {
+  return import('xlsx');
+}
+
+async function loadPdfDeps(): Promise<{
+  JsPdfCtor: typeof import('jspdf')['jsPDF'];
+  autoTable: typeof import('jspdf-autotable')['default'];
+}> {
+  const [jspdf, jspdfAutotable] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  return { JsPdfCtor: jspdf.jsPDF, autoTable: jspdfAutotable.default };
+}
+
+export async function exportRowsToExcel(
   filename: string,
   sheetName: string,
   rows: Record<string, string | number | boolean | null | undefined>[]
 ) {
+  const XLSX = await loadXlsx();
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
   XLSX.writeFile(wb, `${filename}.xlsx`);
 }
 
-export function exportTableToPdf(params: {
+export async function exportTableToPdf(params: {
   filename: string;
   title: string;
   subtitle?: string;
@@ -24,7 +41,8 @@ export function exportTableToPdf(params: {
   rows: (string | number)[][];
   summaryLines?: string[];
 }) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const { JsPdfCtor, autoTable } = await loadPdfDeps();
+  const doc = new JsPdfCtor({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   doc.setFontSize(16);
   doc.setTextColor(14, 143, 91);
   doc.text(params.title, 40, 44);
@@ -56,7 +74,7 @@ export function exportTableToPdf(params: {
   doc.save(`${params.filename}.pdf`);
 }
 
-export function exportSaleInvoicePdf(params: {
+export async function exportSaleInvoicePdf(params: {
   pharmacyName: string;
   address?: string;
   phone?: string;
@@ -85,8 +103,9 @@ export function exportSaleInvoicePdf(params: {
     payments: Array<{ method: string; amount: number; reference?: string }>;
   };
 }) {
+  const { JsPdfCtor, autoTable } = await loadPdfDeps();
   const { sale } = params;
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const doc = new JsPdfCtor({ unit: 'pt', format: 'a4' });
 
   doc.setFillColor(15, 26, 20);
   doc.rect(0, 0, 595, 86, 'F');

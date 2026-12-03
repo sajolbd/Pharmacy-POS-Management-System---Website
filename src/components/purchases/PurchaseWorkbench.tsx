@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   AlertCircle,
   CheckCircle2,
@@ -413,7 +412,8 @@ export function PurchaseWorkbench({
     }
   }
 
-  function downloadTemplate() {
+  async function downloadTemplate() {
+    const XLSX = await import('xlsx');
     const defExp = defaultExpiryShort(18);
     const sample = companyMeds.slice(0, 4).map((m, i) => ({
       barcode: m.barcode,
@@ -456,6 +456,7 @@ export function PurchaseWorkbench({
   async function handleBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const XLSX = await import('xlsx');
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });

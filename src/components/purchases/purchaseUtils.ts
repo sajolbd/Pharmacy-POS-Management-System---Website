@@ -1,5 +1,3 @@
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { formatDate } from '@/lib/format';
 
 export interface SupplierSummary {
@@ -332,12 +330,16 @@ export function clearPurchaseDraft(key: string): void {
 }
 
 // --- Authentic GRN / Purchase Voucher PDF & Print ---
-function buildVoucherPdfDoc(
+async function buildVoucherPdfDoc(
   invoice: PurchaseInvoiceRow,
   shopName: string,
   shopAddress?: string
-): jsPDF {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+): Promise<import('jspdf').jsPDF> {
+  const [{ jsPDF: JsPdfCtor }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  const doc = new JsPdfCtor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFillColor(14, 143, 91);
   doc.rect(0, 0, 210, 26, 'F');
   doc.setTextColor(255, 255, 255);
@@ -456,21 +458,21 @@ function buildVoucherPdfDoc(
   return doc;
 }
 
-export function exportPurchaseVoucherPdf(
+export async function exportPurchaseVoucherPdf(
   invoice: PurchaseInvoiceRow,
   shopName: string,
   shopAddress?: string
-): void {
-  const doc = buildVoucherPdfDoc(invoice, shopName, shopAddress);
+): Promise<void> {
+  const doc = await buildVoucherPdfDoc(invoice, shopName, shopAddress);
   doc.save(`${invoice.invoiceNumber}.pdf`);
 }
 
-export function printPurchaseVoucher(
+export async function printPurchaseVoucher(
   invoice: PurchaseInvoiceRow,
   shopName: string,
   shopAddress?: string
-): void {
-  const doc = buildVoucherPdfDoc(invoice, shopName, shopAddress);
+): Promise<void> {
+  const doc = await buildVoucherPdfDoc(invoice, shopName, shopAddress);
   doc.autoPrint();
   const blobUrl = doc.output('bloburl');
   window.open(blobUrl, '_blank', 'noopener,noreferrer');

@@ -86,6 +86,8 @@ function PosTerminalInner() {
     : '';
 
   // Load full branch catalog ONCE so typing filters instantaneously in 0ms (no network lag per keypress!)
+  // Uses the single-request /medicines/catalog endpoint; falls back to the paginated
+  // list endpoint if the backend predates it.
   const loadCatalog = useCallback(async () => {
     if (!effectiveBranchId) return;
     const seq = ++loadSeqRef.current;
@@ -99,31 +101,39 @@ function PosTerminalInner() {
     }
 
     try {
-      const firstRes = await api.get<Medicine[]>(
-        '/medicines?limit=300&page=1',
-        effectiveBranchId
-      );
-      if (seq !== loadSeqRef.current) return;
-
-      const firstBatch = firstRes.data || [];
-      setCatalog(firstBatch);
-      if (cacheKey) posCatalogMemoryCache.set(cacheKey, firstBatch);
-      setCatalogLoading(false);
-
-      const totalPages = firstRes.meta?.totalPages || 1;
-      if (totalPages > 1) {
-        const restPages = Array.from({ length: Math.min(totalPages - 1, 4) }, (_, idx) =>
-          api
-            .get<Medicine[]>(`/medicines?limit=300&page=${idx + 2}`, effectiveBranchId)
-            .then((r) => r.data || [])
-            .catch(() => [] as Medicine[])
-        );
-        const extra = await Promise.all(restPages);
+      let fullCatalog: Medicine[] | null = null;
+      try {
+        const res = await api.get<Medicine[]>('/medicines/catalog?limit=3000', effectiveBranchId);
         if (seq !== loadSeqRef.current) return;
-        const fullCatalog = [...firstBatch, ...extra.flat()];
-        setCatalog(fullCatalog);
-        if (cacheKey) posCatalogMemoryCache.set(cacheKey, fullCatalog);
+        fullCatalog = res.data || [];
+      } catch {
+        // Legacy backend without /medicines/catalog: paginate the list endpoint instead.
+        const firstRes = await api.get<Medicine[]>(
+          '/medicines?limit=300&page=1',
+          effectiveBranchId
+        );
+        if (seq !== loadSeqRef.current) return;
+        const firstBatch = firstRes.data || [];
+        const totalPages = firstRes.meta?.totalPages || 1;
+        if (totalPages > 1) {
+          const restPages = Array.from({ length: Math.min(totalPages - 1, 4) }, (_, idx) =>
+            api
+              .get<Medicine[]>(`/medicines?limit=300&page=${idx + 2}`, effectiveBranchId)
+              .then((r) => r.data || [])
+              .catch(() => [] as Medicine[])
+          );
+          const extra = await Promise.all(restPages);
+          if (seq !== loadSeqRef.current) return;
+          fullCatalog = [...firstBatch, ...extra.flat()];
+        } else {
+          fullCatalog = firstBatch;
+        }
       }
+
+      if (seq !== loadSeqRef.current) return;
+      setCatalog(fullCatalog);
+      if (cacheKey) posCatalogMemoryCache.set(cacheKey, fullCatalog);
+      setCatalogLoading(false);
     } finally {
       if (seq === loadSeqRef.current) setCatalogLoading(false);
     }
