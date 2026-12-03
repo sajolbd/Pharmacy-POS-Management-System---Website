@@ -55,6 +55,7 @@ export default function InventoryPage() {
   const { activeBranchId, session, toast } = useAuth();
   const [tab, setTab] = useState<'batches' | 'alerts' | 'transfers' | 'movements'>('batches');
   const [expiryFilter, setExpiryFilter] = useState('ALL');
+  const [movementFilter, setMovementFilter] = useState<'ALL' | 'ADJUSTMENT' | 'SALE' | 'PURCHASE' | 'TRANSFER'>('ALL');
   const [batches, setBatches] = useState<BatchRow[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [transfers, setTransfers] = useState<TransferRow[]>([]);
@@ -94,24 +95,35 @@ export default function InventoryPage() {
   });
 
   const loadAll = useCallback(async () => {
-    const [bRes, aRes, mRes, tRes] = await Promise.all([
+    const [bRes, aRes, tRes] = await Promise.all([
       api.get<BatchRow[]>(
         `/inventory/batches?limit=100&expiryStatus=${expiryFilter}`,
         activeBranchId || undefined
       ),
       api.get<typeof alerts>('/inventory/alerts', activeBranchId || undefined),
-      api.get<MovementRow[]>('/inventory/movements?limit=50', activeBranchId || undefined),
       api.get<TransferRow[]>('/inventory/transfers?limit=30'),
     ]);
     setBatches(bRes.data);
     setAlerts(aRes.data);
-    setMovements(mRes.data);
     setTransfers(tRes.data);
   }, [activeBranchId, expiryFilter]);
 
   useEffect(() => {
     loadAll().catch(() => {});
   }, [loadAll]);
+
+  const loadMovements = useCallback(async () => {
+    const q = movementFilter === 'ALL' ? '' : `&category=${movementFilter}`;
+    const mRes = await api.get<MovementRow[]>(
+      `/inventory/movements?limit=50${q}`,
+      activeBranchId || undefined
+    );
+    setMovements(mRes.data);
+  }, [activeBranchId, movementFilter]);
+
+  useEffect(() => {
+    loadMovements().catch(() => {});
+  }, [loadMovements]);
 
   useEffect(() => {
     api.get<Medicine[]>('/medicines?limit=100').then((r) => setMedicines(r.data)).catch(() => {});
@@ -149,6 +161,7 @@ export default function InventoryPage() {
       toast('Stock adjusted & movement logged');
       setAdjustBatch(null);
       loadAll();
+      loadMovements();
     } catch (err) {
       toast(err instanceof ApiClientError ? err.message : 'Adjustment failed', 'error');
     }
@@ -405,6 +418,30 @@ export default function InventoryPage() {
 
       {tab === 'movements' && (
         <Card className="p-5 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            {(
+              [
+                ['ALL', 'All Movements'],
+                ['ADJUSTMENT', 'Adjustments & Write-offs'],
+                ['SALE', 'Sales'],
+                ['PURCHASE', 'Purchases'],
+                ['TRANSFER', 'Transfers'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setMovementFilter(val)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                  movementFilter === val
+                    ? 'bg-brand text-brand-on border-brand'
+                    : 'bg-surface text-ink-2 border-line-2 hover:border-brand'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line uppercase text-ink-3">
               <tr>
@@ -413,6 +450,7 @@ export default function InventoryPage() {
                 <th className="py-2.5 px-3">Batch</th>
                 <th className="py-2.5 px-3">Type</th>
                 <th className="py-2.5 px-3 text-right">Qty</th>
+                <th className="py-2.5 px-3 text-right">Balance</th>
                 <th className="py-2.5 px-3">Reason / Ref</th>
               </tr>
             </thead>
@@ -431,6 +469,9 @@ export default function InventoryPage() {
                     }`}
                   >
                     {mv.quantity > 0 ? `+${mv.quantity}` : mv.quantity}
+                  </td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-ink-2">
+                    {mv.balanceAfter ?? '—'}
                   </td>
                   <td className="py-2.5 px-3 text-ink-3">
                     {mv.referenceNumber ? `${mv.referenceNumber} — ` : ''}

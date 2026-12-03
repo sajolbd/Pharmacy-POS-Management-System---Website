@@ -174,7 +174,17 @@ export default function SalesHistoryPage() {
                   </td>
                   <td className="py-3 px-3 text-right">
                     <div className="inline-flex gap-1.5">
-                      <Button size="sm" variant="ghost" onClick={() => setViewSale(s)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          // Fetch the full sale so prescription Rx details are included for reprint
+                          api
+                            .get<SaleRow>(`/sales/${s._id}`)
+                            .then((res) => setViewSale(res.data))
+                            .catch(() => setViewSale(s));
+                        }}
+                      >
                         <Printer className="w-3.5 h-3.5" /> Receipt
                       </Button>
                       {can('sales.return') && s.status !== 'RETURNED' && (
