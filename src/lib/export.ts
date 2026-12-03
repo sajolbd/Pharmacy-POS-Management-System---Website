@@ -85,6 +85,17 @@ export async function exportSaleInvoicePdf(params: {
     customerName: string;
     customerPhone?: string;
     cashierName: string;
+    prescription?: {
+      prescriptionNumber?: string;
+      doctorName?: string;
+      hospitalName?: string;
+      items?: Array<{
+        medicineName?: string;
+        dosageInstruction?: string;
+        durationDays?: number;
+        quantity: number;
+      }>;
+    };
     items: Array<{
       medicineName: string;
       quantity: number;
@@ -106,6 +117,17 @@ export async function exportSaleInvoicePdf(params: {
   const { JsPdfCtor, autoTable } = await loadPdfDeps();
   const { sale } = params;
   const doc = new JsPdfCtor({ unit: 'pt', format: 'a4' });
+  const rx = sale.prescription;
+  const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const matchNames = (a?: string, b?: string) => {
+    const x = norm(a);
+    const y2 = norm(b);
+    return Boolean(x && y2 && (x === y2 || x.includes(y2) || y2.includes(x)));
+  };
+  const dosageOf = (ri?: { dosageInstruction?: string; durationDays?: number }) =>
+    ri
+      ? [ri.dosageInstruction, ri.durationDays ? `${ri.durationDays} days` : ''].filter(Boolean).join(' • ')
+      : '';
 
   doc.setFillColor(15, 26, 20);
   doc.rect(0, 0, 595, 86, 'F');
@@ -130,17 +152,37 @@ export async function exportSaleInvoicePdf(params: {
   doc.text(`Customer: ${sale.customerName}${sale.customerPhone ? ` (${sale.customerPhone})` : ''}`, 40, 110);
   doc.text(`Cashier: ${sale.cashierName}`, 555, 110, { align: 'right' });
 
+  let tableStartY = 126;
+  if (rx && (rx.prescriptionNumber || rx.doctorName)) {
+    doc.setFont('helvetica', 'bold');
+    doc.text(
+      `Rx: ${rx.prescriptionNumber || '—'}${
+        rx.doctorName
+          ? ` • Dr. ${rx.doctorName}${rx.hospitalName ? `, ${rx.hospitalName}` : ''}`
+          : ''
+      }`,
+      40,
+      124
+    );
+    doc.setFont('helvetica', 'normal');
+    tableStartY = 138;
+  }
+
   autoTable(doc, {
-    startY: 126,
+    startY: tableStartY,
     head: [['Medicine', 'Batch (FEFO)', 'Qty', 'Price', 'Disc', 'Total']],
-    body: sale.items.map((item) => [
-      item.medicineName,
-      (item.batchAllocations || []).map((b) => b.batchNumber).join(', ') || '—',
-      String(item.quantity),
-      formatBDT(item.unitPrice, 'BDT '),
-      formatBDT(item.discountAmount, 'BDT '),
-      formatBDT(item.lineTotal, 'BDT '),
-    ]),
+    body: sale.items.map((item) => {
+      const ri = (rx?.items || []).find((r) => matchNames(item.medicineName, r.medicineName));
+      const dosage = dosageOf(ri);
+      return [
+        dosage ? `${item.medicineName}\n${dosage}` : item.medicineName,
+        (item.batchAllocations || []).map((b) => b.batchNumber).join(', ') || '—',
+        String(item.quantity),
+        formatBDT(item.unitPrice, 'BDT '),
+        formatBDT(item.discountAmount, 'BDT '),
+        formatBDT(item.lineTotal, 'BDT '),
+      ];
+    }),
     styles: { fontSize: 9, cellPadding: 6 },
     headStyles: { fillColor: [14, 143, 91], textColor: [255, 255, 255] },
   });
@@ -169,6 +211,26 @@ export async function exportSaleInvoicePdf(params: {
     .map((p) => `${p.method}: ${formatBDT(p.amount, 'BDT ')}${p.reference ? ` (${p.reference})` : ''}`)
     .join(' | ');
   doc.text(`Payments: ${payStr || 'Due / Credit'}`, 40, y + 10);
+
+  const notDispensed = (rx?.items || []).filter(
+    (ri) => ri.medicineName && !sale.items.some((item) => matchNames(item.medicineName, ri.medicineName))
+  );
+  if (notDispensed.length > 0) {
+    const yNd = y + 28;
+    doc.setTextColor(16, 21, 18);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.text('Prescribed — not dispensed (contact counter)', 40, yNd);
+    doc.setFont('helvetica', 'normal');
+    notDispensed.forEach((ri, idx) => {
+      const dosage = dosageOf(ri);
+      doc.text(
+        `${idx + 1}. ${ri.medicineName}${dosage ? ` — ${dosage}` : ''} x${ri.quantity}`,
+        40,
+        yNd + 14 + idx * 14
+      );
+    });
+  }
 
   doc.save(`${sale.invoiceNumber}.pdf`);
 }

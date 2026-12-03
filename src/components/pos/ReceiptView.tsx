@@ -7,6 +7,19 @@ import { exportSaleInvoicePdf } from '@/lib/export';
 import { formatBDT, formatDate, formatDateTime } from '@/lib/format';
 import { TenantInfo } from '@/types';
 
+export interface PrescriptionSlipInfo {
+  prescriptionNumber?: string;
+  doctorName?: string;
+  hospitalName?: string;
+  items?: Array<{
+    medicineName?: string;
+    strength?: string;
+    dosageInstruction?: string;
+    durationDays?: number;
+    quantity: number;
+  }>;
+}
+
 export interface PrintableSale {
   _id: string;
   invoiceNumber: string;
@@ -14,6 +27,7 @@ export interface PrintableSale {
   customerName: string;
   customerPhone?: string;
   cashierName: string;
+  prescription?: PrescriptionSlipInfo;
   items: Array<{
     medicineName: string;
     quantity: number;
@@ -55,6 +69,29 @@ export function ReceiptView({
       : paperMode === '80mm'
         ? 'print-thermal-80 max-w-[340px]'
         : 'max-w-[680px]';
+
+  const rx = sale.prescription;
+  const rxItems = rx?.items || [];
+  const normalizeName = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const matchesRxItem = (saleName: string, rxName?: string) => {
+    const a = normalizeName(saleName);
+    const b = normalizeName(rxName);
+    return Boolean(a && b && (a === b || a.includes(b) || b.includes(a)));
+  };
+  const findRxItem = (saleName: string) => rxItems.find((ri) => matchesRxItem(saleName, ri.medicineName));
+  const rxDosage = (ri?: { dosageInstruction?: string; durationDays?: number }) => {
+    if (!ri) return '';
+    return [ri.dosageInstruction, ri.durationDays ? `${ri.durationDays} days` : '']
+      .filter(Boolean)
+      .join(' • ');
+  };
+  const notDispensed = rxItems.filter(
+    (ri) => ri.medicineName && !sale.items.some((item) => matchesRxItem(item.medicineName, ri.medicineName))
+  );
+  const dosageFor = (saleName: string) => {
+    const ri = findRxItem(saleName);
+    return ri ? rxDosage(ri) : '';
+  };
 
   return (
     <div className="space-y-4">
@@ -131,6 +168,22 @@ export function ReceiptView({
           </div>
         </div>
 
+        {rx && (rx.prescriptionNumber || rx.doctorName) && (
+          <div className="py-1.5 border-b border-dashed border-[#64706A] text-[11px]">
+            <div className="flex justify-between">
+              <span>Prescription:</span>
+              <strong>{rx.prescriptionNumber || '—'}</strong>
+            </div>
+            {(rx.doctorName || rx.hospitalName) && (
+              <div className="text-[10px] text-[#3C4640]">
+                {rx.doctorName ? `Dr. ${rx.doctorName}` : ''}
+                {rx.doctorName && rx.hospitalName ? ', ' : ''}
+                {rx.hospitalName}
+              </div>
+            )}
+          </div>
+        )}
+
         <table className="w-full my-2 text-[11px]">
           <thead>
             <tr className="border-b border-[#64706A] text-left">
@@ -144,6 +197,11 @@ export function ReceiptView({
               <tr key={idx} className="border-b border-dotted border-[#D0D8CF]">
                 <td className="py-1 pr-1">
                   <div className="font-bold">{item.medicineName}</div>
+                  {dosageFor(item.medicineName) && (
+                    <div className="text-[9.5px] text-[#3C4640] font-bold">
+                      {dosageFor(item.medicineName)}
+                    </div>
+                  )}
                   {tenant?.settings.showBatchOnReceipt !== false && item.batchAllocations?.length ? (
                     <div className="text-[9.5px] text-[#64706A]">
                       FEFO:{' '}
@@ -161,6 +219,24 @@ export function ReceiptView({
             ))}
           </tbody>
         </table>
+
+        {notDispensed.length > 0 && (
+          <div className="my-2 pt-1 border-t border-dotted border-[#64706A]">
+            <div className="text-[9.5px] font-bold uppercase tracking-wide text-[#3C4640]">
+              Prescribed — not dispensed (contact counter)
+            </div>
+            {notDispensed.map((ri, i) => (
+              <div key={i} className="flex justify-between text-[10px]">
+                <span>
+                  {ri.medicineName}
+                  {ri.strength ? ` ${ri.strength}` : ''}
+                  {rxDosage(ri) ? ` — ${rxDosage(ri)}` : ''}
+                </span>
+                <span className="tabular-nums">×{ri.quantity}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="border-t border-dashed border-[#64706A] pt-2 space-y-1 text-[11px]">
           <div className="flex justify-between">
