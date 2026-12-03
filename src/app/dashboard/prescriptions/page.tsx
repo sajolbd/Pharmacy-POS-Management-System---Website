@@ -105,6 +105,9 @@ export default function PrescriptionsPage() {
   const [medHighlight, setMedHighlight] = useState(0);
   const pickerRef = useRef<HTMLDivElement>(null);
 
+  // Autocomplete for the custom/unlisted medicine name inputs on item rows
+  const [rowSuggest, setRowSuggest] = useState<{ key: string; highlight: number } | null>(null);
+
   const load = useCallback(async () => {
     const res = await api.get<PrescriptionRow[]>(
       '/customers/prescriptions/list?limit=100',
@@ -115,21 +118,31 @@ export default function PrescriptionsPage() {
 
   useEffect(() => {
     load().catch(() => {});
+    // Full-branch catalog so suggestions cover every medicine, not just the first page
     api
-      .get<Medicine[]>('/medicines?limit=300&sortBy=name&sortOrder=asc', activeBranchId || undefined)
+      .get<Medicine[]>('/medicines/catalog?limit=3000', activeBranchId || undefined)
       .then((r) => setMedicines(r.data))
-      .catch(() => {});
+      .catch(() =>
+        api
+          .get<Medicine[]>('/medicines?limit=300&sortBy=name&sortOrder=asc', activeBranchId || undefined)
+          .then((r) => setMedicines(r.data))
+          .catch(() => {})
+      );
   }, [load, activeBranchId]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement;
+      if (pickerRef.current && !pickerRef.current.contains(target)) {
         setMedDropdownOpen(false);
+      }
+      if (rowSuggest && !target.closest('[data-rx-med-suggest]')) {
+        setRowSuggest(null);
       }
     }
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
+  }, [rowSuggest]);
 
   const filteredMedicines = useMemo(() => {
     const q = medQuery.trim().toLowerCase();
@@ -268,6 +281,39 @@ export default function PrescriptionsPage() {
 
   function removeItem(key: string) {
     setRxItems((prev) => prev.filter((item) => item.key !== key));
+  }
+
+  // Catalog suggestions for a custom row's medicine-name input
+  function rowSuggestions(item: PrescriptionItem): Medicine[] {
+    const q = item.medicineName.trim().toLowerCase();
+    if (!q) return [];
+    const added = new Set(rxItems.map((i) => i.medicineId).filter(Boolean));
+    return medicines
+      .filter(
+        (m) =>
+          !added.has(m._id) &&
+          (m.name.toLowerCase().includes(q) ||
+            m.genericName.toLowerCase().includes(q) ||
+            m.manufacturer.toLowerCase().includes(q) ||
+            m.barcode.toLowerCase().includes(q))
+      )
+      .slice(0, 8);
+  }
+
+  // Turn a custom row into a catalog-linked medicine row
+  function pickRowSuggestion(key: string, med: Medicine) {
+    if (rxItems.some((i) => i.medicineId === med._id)) {
+      toast(`"${med.name}" is already in this prescription`, 'info');
+      setRowSuggest(null);
+      return;
+    }
+    updateItem(key, {
+      medicineId: med._id,
+      medicineName: med.name,
+      strength: med.strength,
+      manufacturer: med.manufacturer,
+    });
+    setRowSuggest(null);
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -699,15 +745,85 @@ export default function PrescriptionsPage() {
                             )}
                           </div>
                         ) : (
-                          <input
-                            required
-                            placeholder={`#${idx + 1} Medicine name & strength *`}
-                            value={item.medicineName}
-                            onChange={(e) =>
-                              updateItem(item.key, { medicineName: e.target.value })
-                            }
-                            className="tc-input py-1 px-2 text-xs font-bold"
-                          />
+                          <div className="relative" data-rx-med-suggest>
+                            <input
+                              required
+                              placeholder={`#${idx + 1} Medicine name & strength *`}
+                              value={item.medicineName}
+                              onChange={(e) => {
+                                updateItem(item.key, { medicineName: e.target.value });
+                                setRowSuggest({ key: item.key, highlight: 0 });
+                              }}
+                              onFocus={() => setRowSuggest({ key: item.key, highlight: 0 })}
+                              onKeyDown={(e) => {
+                                const suggestions = rowSuggestions(item);
+                                if (e.key === 'ArrowDown' && suggestions.length > 0) {
+                                  e.preventDefault();
+                                  setRowSuggest((prev) => ({
+                                    key: item.key,
+                                    highlight: Math.min(
+                                      suggestions.length - 1,
+                                      (prev?.key === item.key ? prev.highlight : -1) + 1
+                                    ),
+                                  }));
+                                } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
+                                  e.preventDefault();
+                                  setRowSuggest((prev) => ({
+                                    key: item.key,
+                                    highlight: Math.max(
+                                      0,
+                                      (prev?.key === item.key ? prev.highlight : 1) - 1
+                                    ),
+                                  }));
+                                } else if (e.key === 'Escape') {
+                                  setRowSuggest(null);
+                                } else if (e.key === 'Enter') {
+                                  const active =
+                                    rowSuggest?.key === item.key
+                                      ? suggestions[rowSuggest.highlight]
+                                      : suggestions[0];
+                                  if (active) {
+                                    e.preventDefault();
+                                    pickRowSuggestion(item.key, active);
+                                  }
+                                }
+                              }}
+                              className="tc-input py-1 px-2 text-xs font-bold"
+                            />
+
+                            {rowSuggest?.key === item.key &&
+                              item.medicineName.trim().length > 0 &&
+                              rowSuggestions(item).length > 0 && (
+                                <div className="absolute z-30 mt-1 w-full rounded-xl border border-line-2 bg-surface shadow-2xl max-h-48 overflow-y-auto divide-y divide-line">
+                                  {rowSuggestions(item).map((m, sIdx) => (
+                                    <button
+                                      key={m._id}
+                                      type="button"
+                                      onMouseEnter={() =>
+                                        setRowSuggest({ key: item.key, highlight: sIdx })
+                                      }
+                                      onClick={() => pickRowSuggestion(item.key, m)}
+                                      className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs ${
+                                        rowSuggest.highlight === sIdx ? 'bg-tint' : 'hover:bg-bg-2/70'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-bold text-ink truncate">
+                                          {m.name}{' '}
+                                          <span className="font-normal text-ink-3">{m.strength}</span>
+                                        </div>
+                                        <div className="text-[11px] text-ink-3 truncate">
+                                          {m.genericName} • {m.manufacturer}
+                                        </div>
+                                      </div>
+                                      <Badge tone={(m.availableStock ?? 0) > 0 ? 'success' : 'warning'}>
+                                        Stock {m.availableStock ?? 0}
+                                      </Badge>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                          </div>
                         )}
                       </div>
                       <button
