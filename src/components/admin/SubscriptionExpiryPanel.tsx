@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, BellRing, CalendarClock, Mail, Send } from 'lucide-react';
+import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, Mail, Send } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { formatBDT, formatDate } from '@/lib/format';
@@ -220,15 +220,27 @@ export function SubscriptionExpiryPanel({
                         : 'Not reminded yet'}
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={remindingId === r.tenantId}
-                    onClick={() => sendSingleReminder(r)}
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {remindingId === r.tenantId ? 'Sending...' : 'Remind'}
-                  </Button>
+                  {r.lastReminderSentAt ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled
+                      className="opacity-70 cursor-not-allowed"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-brand" />
+                      Mail Sent
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={remindingId === r.tenantId}
+                      onClick={() => sendSingleReminder(r)}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {remindingId === r.tenantId ? 'Sending...' : 'Remind'}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

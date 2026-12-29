@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   BellRing,
   Check,
+  CheckCircle2,
   CreditCard,
   Mail,
   RefreshCw,
@@ -455,15 +456,28 @@ function AdminPaymentsInner() {
                           {r.lastReminderSentAt ? formatDateTime(r.lastReminderSentAt) : 'Not sent yet'}
                         </td>
                         <td className="py-3 px-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={sendingTenantId === r.tenantId}
-                            onClick={() => runAutoSweep(r.tenantId)}
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            {sendingTenantId === r.tenantId ? 'Sending...' : 'Send Email Now'}
-                          </Button>
+                          {r.lastReminderSentAt ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled
+                              title={`Already sent on ${formatDateTime(r.lastReminderSentAt)}`}
+                              className="opacity-70 cursor-not-allowed"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-brand" />
+                              Mail Sent
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={sendingTenantId === r.tenantId}
+                              onClick={() => runAutoSweep(r.tenantId)}
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              {sendingTenantId === r.tenantId ? 'Sending...' : 'Send Email Now'}
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))
