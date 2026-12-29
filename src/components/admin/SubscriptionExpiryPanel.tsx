@@ -96,7 +96,10 @@ export function SubscriptionExpiryPanel({
   async function sendSingleReminder(row: UpcomingRenewalRow) {
     setRemindingId(row.tenantId);
     try {
-      await api.post(`/admin/billing/remind/${row.tenantId}`);
+      await api.post('/admin/billing/run-reminders', {
+        reminderWindowDays: 7,
+        tenantId: row.tenantId,
+      });
       toast(`Renewal reminder sent to ${row.pharmacyName} (${row.ownerEmail})`);
       await onRefresh();
     } catch (err) {
