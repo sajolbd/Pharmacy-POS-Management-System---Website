@@ -3,20 +3,24 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
+  BookmarkPlus,
   CheckCircle2,
   CreditCard,
+  FileClock,
   Minus,
   Plus,
   ShoppingCart,
   Sparkles,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { formatBDT, generateIdempotencyKey } from '@/lib/format';
 import { Badge, Button, Card, Modal } from '@/components/ui/Primitives';
 import { PosCatalogPanel } from '@/components/pos/PosCatalogPanel';
+import { PosDraftsModal, SaleDraftRecord } from '@/components/pos/PosDraftsModal';
 import { PrintableSale, ReceiptView } from '@/components/pos/ReceiptView';
 import { Medicine } from '@/types';
 
@@ -78,6 +82,15 @@ function PosTerminalInner() {
 
   const [quickCustModal, setQuickCustModal] = useState(false);
   const [newCust, setNewCust] = useState({ name: '', phone: '', address: '' });
+
+  // Hold / Draft Sales state
+  const [drafts, setDrafts] = useState<SaleDraftRecord[]>([]);
+  const [draftsModalOpen, setDraftsModalOpen] = useState(false);
+  const [saveDraftModalOpen, setSaveDraftModalOpen] = useState(false);
+  const [draftLabel, setDraftLabel] = useState('');
+  const [activeDraft, setActiveDraft] = useState<SaleDraftRecord | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const loadSeqRef = useRef(0);
@@ -144,6 +157,12 @@ function PosTerminalInner() {
     setCustomers(res.data);
   }, []);
 
+  const loadDrafts = useCallback(async () => {
+    if (!effectiveBranchId) return;
+    const res = await api.get<SaleDraftRecord[]>('/sales/drafts', effectiveBranchId);
+    setDrafts(res.data || []);
+  }, [effectiveBranchId]);
+
   useEffect(() => {
     loadCatalog().catch(() => {});
   }, [loadCatalog]);
@@ -151,6 +170,10 @@ function PosTerminalInner() {
   useEffect(() => {
     loadCustomers().catch(() => {});
   }, [loadCustomers]);
+
+  useEffect(() => {
+    loadDrafts().catch(() => {});
+  }, [loadDrafts]);
 
   // Preload from Prescription "Dispense to POS"
   useEffect(() => {
@@ -291,6 +314,7 @@ function PosTerminalInner() {
         '/sales',
         {
           branchId: effectiveBranchId,
+          draftId: activeDraft?._id || undefined,
           idempotencyKey,
           customerId: customerId || undefined,
           prescriptionId: prescriptionId || undefined,
@@ -314,15 +338,120 @@ function PosTerminalInner() {
       setCartDiscountPercent(0);
       setLoyaltyPointsRedeemed(0);
       setPrescriptionId('');
+      setActiveDraft(null);
       setPayments([{ method: 'CASH', amount: 0, reference: '' }]);
       setIdempotencyKey(generateIdempotencyKey('POS'));
       toast(`Invoice ${res.data.invoiceNumber} created with automatic FEFO deduction!`);
       loadCatalog();
       loadCustomers();
+      loadDrafts();
     } catch (err) {
       toast(err instanceof ApiClientError ? err.message : 'Checkout failed', 'error');
     } finally {
       setCheckingOut(false);
+    }
+  }
+
+  function openSaveDraftPrompt() {
+    if (cart.length === 0) {
+      toast('Add at least one medicine to save as draft', 'error');
+      return;
+    }
+    setDraftLabel(activeDraft?.label || selectedCustomer?.name || '');
+    setSaveDraftModalOpen(true);
+  }
+
+  async function handleSaveDraft(e: React.FormEvent) {
+    e.preventDefault();
+    if (cart.length === 0) return;
+    setSavingDraft(true);
+    try {
+      const body = {
+        branchId: effectiveBranchId,
+        label: draftLabel.trim() || selectedCustomer?.name || 'Walk-in Customer',
+        customerId: customerId || undefined,
+        prescriptionId: prescriptionId || undefined,
+        cartDiscountPercent: Math.min(100, Math.max(0, cartDiscountPercent)),
+        loyaltyPointsRedeemed,
+        items: cart.map((c) => ({
+          medicineId: c.medicine._id,
+          quantity: c.quantity,
+          unitPrice: c.unitPrice,
+          discountAmount: c.discountAmount,
+        })),
+      };
+
+      const res = activeDraft
+        ? await api.patch<SaleDraftRecord>(`/sales/drafts/${activeDraft._id}`, body, effectiveBranchId)
+        : await api.post<SaleDraftRecord>('/sales/drafts', body, effectiveBranchId);
+
+      setCart([]);
+      setCustomerId('');
+      setPrescriptionId('');
+      setCartDiscountPercent(0);
+      setLoyaltyPointsRedeemed(0);
+      setActiveDraft(null);
+      setDraftLabel('');
+      setSaveDraftModalOpen(false);
+      setPayments([{ method: 'CASH', amount: 0, reference: '' }]);
+      toast(res.message || `Saved draft ${res.data.draftNumber}`);
+      await loadDrafts();
+    } catch (err) {
+      toast(err instanceof ApiClientError ? err.message : 'Could not save draft', 'error');
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
+  function handleResumeDraft(draft: SaleDraftRecord) {
+    const restored: CartLine[] = [];
+    const skipped: string[] = [];
+
+    for (const item of draft.items) {
+      const liveMed = catalog.find((m) => m._id === item.medicineId);
+      const avail = liveMed?.availableStock ?? 0;
+      if (!liveMed || avail <= 0) {
+        skipped.push(item.medicineName);
+        continue;
+      }
+      restored.push({
+        medicine: liveMed,
+        quantity: Math.min(item.quantity, avail),
+        unitPrice: item.unitPrice,
+        discountAmount: item.discountAmount || 0,
+      });
+    }
+
+    if (restored.length === 0) {
+      toast('None of the medicines in this draft have available stock right now', 'error');
+      return;
+    }
+
+    setCart(restored);
+    setCustomerId(draft.customerId || '');
+    setPrescriptionId(draft.prescriptionId || '');
+    setCartDiscountPercent(draft.cartDiscountPercent || 0);
+    setLoyaltyPointsRedeemed(draft.loyaltyPointsRedeemed || 0);
+    setActiveDraft(draft);
+    setDraftsModalOpen(false);
+    if (skipped.length > 0) {
+      toast(`Resumed ${draft.draftNumber} (skipped out-of-stock: ${skipped.join(', ')})`);
+    } else {
+      toast(`Resumed draft ${draft.draftNumber} into POS Cart`);
+    }
+  }
+
+  async function handleDeleteDraft(draft: SaleDraftRecord) {
+    setDeletingDraftId(draft._id);
+    try {
+      await api.delete(`/sales/drafts/${draft._id}`, effectiveBranchId);
+      if (activeDraft?._id === draft._id) setActiveDraft(null);
+      toast(`Deleted draft ${draft.draftNumber}`);
+      await loadDrafts();
+    } catch (err) {
+      toast(err instanceof ApiClientError ? err.message : 'Could not delete draft', 'error');
+    } finally {
+      setDeletingDraftId(null);
     }
   }
 
@@ -363,21 +492,56 @@ function PosTerminalInner() {
 
       {/* Right 5 Cols: Cart, Discounts, Split Payments & Checkout */}
       <Card className="xl:col-span-5 p-4 sm:p-5 space-y-4 sticky top-20">
-        <div className="flex items-center justify-between pb-3 border-b border-line">
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-brand" />
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-line">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShoppingCart className="w-5 h-5 text-brand shrink-0" />
             <h2 className="font-display font-extrabold text-lg">POS Cart</h2>
             <Badge tone="brand">{cart.reduce((s, c) => s + c.quantity, 0)} items</Badge>
           </div>
-          {cart.length > 0 && (
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => setCart([])}
-              className="text-xs font-bold text-[var(--danger)] hover:underline"
+              type="button"
+              onClick={() => setDraftsModalOpen(true)}
+              className={`px-2.5 py-1 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                drafts.length > 0
+                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                  : 'border-line-2 bg-bg text-ink-2 hover:border-brand'
+              }`}
             >
-              Clear
+              <FileClock className="w-3.5 h-3.5" />
+              Drafts ({drafts.length})
             </button>
-          )}
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCart([]);
+                  setActiveDraft(null);
+                }}
+                className="text-xs font-bold text-[var(--danger)] hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
+
+        {activeDraft && (
+          <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-between gap-2 text-xs">
+            <span className="text-ink truncate">
+              Editing Draft <strong className="font-mono text-amber-300">{activeDraft.draftNumber}</strong>
+              {activeDraft.label ? ` • ${activeDraft.label}` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveDraft(null)}
+              title="Detach draft (will save as new draft if held again)"
+              className="text-ink-3 hover:text-ink p-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Customer Selector */}
         <div className="flex gap-2">
@@ -615,17 +779,87 @@ function PosTerminalInner() {
           </div>
         </div>
 
-        <Button
-          type="button"
-          size="lg"
-          disabled={checkingOut || cart.length === 0}
-          onClick={handleCheckout}
-          className="w-full"
-        >
-          <Sparkles className="w-4 h-4" />
-          {checkingOut ? 'Processing FEFO Sale...' : `Complete Sale — ${formatBDT(totals.grandTotal)}`}
-        </Button>
+        <div className="grid grid-cols-12 gap-2">
+          <Button
+            type="button"
+            size="lg"
+            variant="ghost"
+            disabled={cart.length === 0 || savingDraft}
+            onClick={openSaveDraftPrompt}
+            className="col-span-5"
+          >
+            <BookmarkPlus className="w-4 h-4" />
+            {activeDraft ? 'Update Draft' : 'Save Draft'}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            disabled={checkingOut || cart.length === 0}
+            onClick={handleCheckout}
+            className="col-span-7"
+          >
+            <Sparkles className="w-4 h-4" />
+            {checkingOut ? 'Processing...' : `Complete — ${formatBDT(totals.grandTotal)}`}
+          </Button>
+        </div>
       </Card>
+
+      {/* Held / Draft Sales List Modal */}
+      <PosDraftsModal
+        open={draftsModalOpen}
+        onClose={() => setDraftsModalOpen(false)}
+        drafts={drafts}
+        activeDraftId={activeDraft?._id}
+        deletingId={deletingDraftId}
+        onResume={handleResumeDraft}
+        onDelete={handleDeleteDraft}
+      />
+
+      {/* Save / Hold Draft Label Modal */}
+      <Modal
+        open={saveDraftModalOpen}
+        onClose={() => setSaveDraftModalOpen(false)}
+        title={activeDraft ? `Update Draft ${activeDraft.draftNumber}` : 'Hold Sale as Draft'}
+        subtitle="Save current cart without deducting stock so you can serve the next customer."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveDraft} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-ink-2 mb-1">
+              Draft Note / Customer Label (Optional)
+            </label>
+            <input
+              autoFocus
+              value={draftLabel}
+              onChange={(e) => setDraftLabel(e.target.value)}
+              placeholder="e.g. Counter 2, Karim Uncle, Waiting for prescription..."
+              className="tc-input"
+              maxLength={120}
+            />
+          </div>
+          <div className="p-3 rounded-xl bg-bg-2 border border-line text-xs flex items-center justify-between">
+            <span className="text-ink-2">
+              {cart.length} medicine(s) • {cart.reduce((s, c) => s + c.quantity, 0)} pcs
+            </span>
+            <strong className="font-display text-sm text-brand tabular-nums">
+              {formatBDT(totals.grandTotal)}
+            </strong>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setSaveDraftModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingDraft}>
+              <BookmarkPlus className="w-4 h-4" />
+              {savingDraft ? 'Saving...' : activeDraft ? 'Update Draft' : 'Save Draft'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Post-Sale Thermal / PDF Receipt Modal */}
       <Modal
